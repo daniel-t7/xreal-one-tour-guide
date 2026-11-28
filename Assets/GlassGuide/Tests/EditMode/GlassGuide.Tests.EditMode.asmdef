@@ -1,0 +1,17 @@
+{
+    "name": "GlassGuide.Tests.EditMode",
+    "references": [
+        "GlassGuide.Runtime",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+}

@@ -1,0 +1,19 @@
+{
+    "name": "GlassGuide.Editor",
+    "rootNamespace": "GlassGuide.Editor",
+    "references": [
+        "GlassGuide.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "UnityEditor.Android.Extensions.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": []
+}

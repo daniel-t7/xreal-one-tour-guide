@@ -1,0 +1,107 @@
+# GlassGuide Implementation Plan
+
+Target: Unity 6 Android app for XREAL One, using GPS and head-tracked UI.
+
+## Principles
+
+- Keep all new project code under `Assets/GlassGuide/`.
+- Do not edit `Packages/` or imported samples.
+- Do not delete `.meta` files.
+- Build the scene hierarchy at runtime from `Bootstrap.cs`; no required Inspector drag-and-drop.
+- No API keys in source. Optional network services stay off by default.
+- No per-frame heap allocations in `Update`/`LateUpdate`.
+- Keep the app usable with mock GPS in the Editor.
+
+## Phase 0 - Project unblock [Done]
+
+Files:
+- `Packages/manifest.json`
+- `ProjectSettings/ProjectSettings.asset`
+- `Assets/XR/Settings/XREALSettings.asset`
+- `Assets/GlassGuide/Editor/TmpEssentialsAutoImport.cs`
+- `Assets/GlassGuide/Editor/AndroidManifestPostprocessor.cs`
+- `Assets/GlassGuide/Editor/GlassGuide.Editor.asmdef`
+
+Work:
+1. [x] Add AR Foundation 6.x, XRI 3.x, and legacy input helpers 3.0.1.
+2. [x] Set Android min SDK 29 and a unique application id (`com.glassguide.tour`).
+3. [x] Set XREAL tracking to 3DOF for XREAL One.
+4. [x] Auto-import TMP Essentials on first editor load.
+5. [x] Inject location permissions and the Android 11+ TTS service query into the Gradle manifest.
+
+Verification:
+- [x] Unity resolves packages with no compile errors.
+- [x] `Assets/TextMesh Pro/Resources/TMP Settings.asset` exists.
+- [x] Console has no `error CS` entries.
+
+## Phase 1 - Core tour guide [Done]
+
+Files (runtime, in this order):
+1. `GeoMath.cs` - Haversine distance, initial bearing, local east/north offsets,
+   destination point, heading normalization.
+2. `RouteData.cs` - waypoint model, JSON loader from StreamingAssets, validation,
+   built-in 3-waypoint fallback route.
+3. `AppSettings.cs` - runtime defaults; optional JSON overrides from persistent data.
+4. `GpsService.cs` - permission flow, Android location + rotation-vector compass,
+   mock fixed/walking modes, heading calibration.
+5. `TtsService.cs` - Android TTS queue, no interruption, Bulgarian default,
+   Editor log-only fallback.
+6. `GuideController.cs` - Idle/Navigating/AtLandmark/Completed state machine,
+   geofence, visited set, cooldown, manual/auto advance.
+7. `ArrowNavigator.cs` - bearing/distance to current waypoint, arrow relative
+   to head yaw, distance label.
+8. `MiniMap.cs` - user-centered rotating map, waypoint dots, target highlight.
+9. `InfoPanel.cs` - world-space uGUI canvas, TMP title/body, dark panel,
+   follows the head at a comfortable distance.
+10. `GuideHud.cs` - screen-space status, arrow/minimap, Next and Calibrate buttons.
+11. `Bootstrap.cs` - runtime camera, XR TrackedPoseDriver, EventSystem, services,
+    route load, UI construction, app start.
+12. `UiFactory.cs`, `ArrowGraphic.cs`, `FontProvider.cs` - shared UI helpers.
+13. `PoiService.cs`, `GuideLlm.cs` - optional interfaces, disabled by default.
+
+Assets:
+- `Assets/StreamingAssets/route.json` - 3-waypoint Sofia sample route.
+- `Assets/GlassGuide/Tests/EditMode/GeoMathTests.cs`
+- `Assets/GlassGuide/Tests/EditMode/RouteDataTests.cs`
+- `Assets/GlassGuide/Tests/EditMode/GlassGuide.Tests.EditMode.asmdef`
+- `Assets/GlassGuide/Runtime/GlassGuide.Runtime.asmdef`
+
+Verification:
+- [x] EditMode tests pass for distance, bearing, offsets, heading normalization, and route JSON.
+- [ ] Editor Play Mode shows the HUD, world info panel, and mock walk (manual check in Editor).
+- [x] No compile errors or warnings from project code.
+- [x] No per-frame allocations in steady-state `Update` loops.
+
+## Phase 2 - Optional enrichment (off by default) [Wired, off by default]
+
+- [x] Wikipedia GeoSearch behind `IPoiService`, throttled to at most one request every
+  `MinIntervalSeconds`.
+- [x] `IGuideLlm` behind an interface, disabled unless a local secrets file exists (`glassguide.llm.json` in `Application.persistentDataPath`).
+- [x] Wired into `Bootstrap.cs` and `GuideController.cs` (both off by default via `AppSettings`).
+- [x] Never place keys in source or StreamingAssets committed to the repo.
+
+Verification:
+- With both services disabled, the app behaves exactly as Phase 1.
+- With POI enabled, requests are throttled and failures do not block navigation.
+
+## Phase 3 - Device validation
+
+- Build Android APK with IL2CPP/ARM64.
+- Install on the supported phone, connect XREAL One, launch from the glasses app.
+- Grant location permission.
+- Verify 3DOF head tracking, arrow direction, minimap rotation, geofence arrival,
+  TTS queue behavior, and screen readability.
+- Check `adb logcat` for XREAL initialization, permission, and TTS errors.
+
+## Manual verification sequence
+
+See `docs/MANUAL_STEPS.md` for exact Unity menu paths and phone/glasses checks.
+
+## Risks / open questions
+
+- XREAL license asset is empty.
+- XREAL One 6DOF requires XREAL Eye; this app uses 3DOF.
+- Phone compass may not align with glasses gaze; calibration is required.
+- Bulgarian TTS voice availability varies by phone.
+- The app currently assumes the route's coordinates are reachable and uses a
+  geofence radius per waypoint.
