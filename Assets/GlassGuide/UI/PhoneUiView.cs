@@ -9,8 +9,10 @@ namespace GlassGuide.UI
     public sealed class PhoneUiView : MonoBehaviour, IGlassGuideView
     {
         private const int StepCount = 8;
-        private const float ReferenceWidth = 1080f;
-        private const float ReferenceHeight = 2400f;
+        private const float ReferenceWidth = 390f;
+        private const float ReferenceHeight = 844f;
+        private const float SafeMarginX = 20f;
+        private const float SafeMarginY = 16f;
 
         public event Action<UiCommand> CommandRaised;
 
@@ -602,9 +604,9 @@ namespace GlassGuide.UI
                     row.Add(info);
                     row.Add(distance);
 
-                    TrackText(title, 16f);
-                    TrackText(description, 12f);
-                    TrackText(distance, 16f);
+                    TrackText(title, 18f);
+                    TrackText(description, 14f);
+                    TrackText(distance, 18f);
 
                     Action action = () => CommandRaised?.Invoke(new UiCommand(UiAction.SelectLandmark, captured));
                     Clickable clickable = new Clickable(action);
@@ -643,7 +645,7 @@ namespace GlassGuide.UI
 
         private void ApplyTextScale(float textSize)
         {
-            float scale = Mathf.Clamp(textSize, 14f, 30f) / 20f;
+            float scale = Mathf.Clamp(textSize, 20f, 30f) / 20f;
             if (Mathf.Abs(scale - _textScale) < 0.01f)
             {
                 return;
@@ -673,13 +675,13 @@ namespace GlassGuide.UI
             _lastSafeArea = safe;
             _safeAreaReady = true;
 
-            float scaleX = ReferenceWidth / Mathf.Max(1f, Screen.width);
-            float scaleY = ReferenceHeight / Mathf.Max(1f, Screen.height);
+            float scaleX = Mathf.Max(1f, Screen.width) / ReferenceWidth;
+            float scaleY = Mathf.Max(1f, Screen.height) / ReferenceHeight;
             float scale = Mathf.Lerp(scaleX, scaleY, 0.5f);
-            _safeArea.style.paddingLeft = safe.x * scale;
-            _safeArea.style.paddingTop = (Screen.height - safe.y - safe.height) * scale;
-            _safeArea.style.paddingRight = (Screen.width - safe.x - safe.width) * scale;
-            _safeArea.style.paddingBottom = safe.y * scale;
+            _safeArea.style.paddingLeft = SafeMarginX + safe.x / scale;
+            _safeArea.style.paddingTop = SafeMarginY + (Screen.height - safe.y - safe.height) / scale;
+            _safeArea.style.paddingRight = SafeMarginX + (Screen.width - safe.x - safe.width) / scale;
+            _safeArea.style.paddingBottom = SafeMarginY + safe.y / scale;
         }
 
         private void Update()
@@ -698,17 +700,23 @@ namespace GlassGuide.UI
             {
                 return resolved;
             }
-            if (text.ClassListContains("distance") || text.ClassListContains("connect-city") ||
-                text.ClassListContains("title"))
+            if (text.ClassListContains("distance"))
+            {
+                return 44f;
+            }
+            if (text.ClassListContains("status-title") || text.ClassListContains("title"))
             {
                 return 28f;
             }
-            if (text.ClassListContains("caption") || text.ClassListContains("setting-value") ||
-                text.ClassListContains("diag-report"))
+            if (text.ClassListContains("caption"))
             {
-                return 12f;
+                return 14f;
             }
-            return 16f;
+            if (text.ClassListContains("setting-value") || text.ClassListContains("diag-report"))
+            {
+                return 13f;
+            }
+            return 18f;
         }
 
         private void TrackText(TextElement text, float baseSize)

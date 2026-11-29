@@ -13,10 +13,10 @@
   flex-grow: 1;
   align-self: stretch;
   flex-direction: column;
-  padding-left: var(--s2);
-  padding-right: var(--s2);
-  padding-top: var(--s1);
-  padding-bottom: var(--s1);
+  padding-left: var(--edge-x);
+  padding-right: var(--edge-x);
+  padding-top: var(--edge-y);
+  padding-bottom: var(--edge-y);
 }
 
 .screens {
@@ -63,7 +63,7 @@
 .screen-footer {
   width: 100%;
   flex-shrink: 0;
-  padding-top: var(--s1);
+  padding-top: var(--s12);
 }
 
 .title {
@@ -112,13 +112,13 @@
   border-width: 0;
   border-radius: var(--radius-sm);
   min-height: var(--touch);
-  min-width: 96px;
+  min-width: 88px;
   padding-left: var(--s2);
   padding-right: var(--s2);
   font-size: var(--fs-body);
   -unity-font-style: bold;
   margin-right: var(--s1);
-  margin-bottom: var(--s1);
+  margin-bottom: var(--s12);
 }
 
 .button.primary {
@@ -171,15 +171,15 @@
 }
 
 .status-card {
-  width: 80%;
-  max-width: 720px;
+  width: 100%;
+  max-width: 340px;
   align-items: center;
   background-color: transparent;
 }
 
 .spinner {
-  width: var(--touch);
-  height: var(--touch);
+  width: 56px;
+  height: 56px;
   margin-bottom: var(--s2);
 }
 
@@ -189,8 +189,8 @@
   border-radius: var(--radius-sm);
   padding-left: var(--s2);
   padding-right: var(--s2);
-  padding-top: var(--s1);
-  padding-bottom: var(--s1);
+  padding-top: var(--s12);
+  padding-bottom: var(--s12);
   margin-top: var(--s2);
   font-size: var(--fs-caption);
 }
@@ -199,7 +199,7 @@
   display: none;
   width: 100%;
   align-items: center;
-  margin-top: var(--s1);
+  margin-top: var(--s12);
 }
 
 .failure.active {
@@ -220,17 +220,17 @@
 .footer-actions .button {
   width: 100%;
   margin-right: 0;
-  margin-bottom: var(--s1);
+  margin-bottom: var(--s12);
 }
 
 .details-toggle {
-  margin-top: var(--s1);
+  margin-top: var(--s12);
 }
 
 .details-panel {
   display: none;
   width: 100%;
-  margin-top: var(--s1);
+  margin-top: var(--s12);
 }
 
 .details-panel.open {
@@ -238,7 +238,7 @@
 }
 
 .details-list {
-  max-height: 240px;
+  max-height: 200px;
   background-color: transparent;
   border-radius: var(--radius-sm);
 }
@@ -278,7 +278,7 @@
 .step-detail {
   color: var(--muted);
   font-size: var(--fs-caption);
-  max-width: 240px;
+  max-width: 160px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -291,7 +291,7 @@
 }
 
 .picker-city {
-  margin-bottom: var(--s1);
+  margin-bottom: var(--s12);
 }
 
 .list {
@@ -323,7 +323,7 @@
   padding-top: var(--s2);
   padding-bottom: var(--s2);
   min-height: 72px;
-  margin-bottom: var(--s1);
+  margin-bottom: var(--s12);
 }
 
 .landmark-info {
@@ -372,26 +372,26 @@
 }
 
 .arrow-host {
-  width: 40%;
+  width: 100%;
   height: 60%;
-  max-height: 640px;
+  max-height: 520px;
   flex-shrink: 1;
 }
 
 .distance {
   color: var(--accent);
-  font-size: var(--fs-title);
+  font-size: var(--fs-hero);
   -unity-font-style: bold;
   -unity-text-align: middle-center;
-  margin-top: var(--s1);
+  margin-top: var(--s12);
 }
 
 .map-host {
-  width: 96px;
-  height: 96px;
+  width: 120px;
+  height: 120px;
   align-self: flex-start;
-  margin-left: var(--s1);
-  margin-top: var(--s1);
+  margin-left: var(--s12);
+  margin-top: var(--s12);
   flex-shrink: 0;
   background-color: var(--panel);
   border-radius: var(--radius-sm);
@@ -426,7 +426,7 @@
   font-size: var(--fs-body);
   flex-grow: 1;
   min-width: 0;
-  margin-left: var(--s1);
+  margin-left: var(--s12);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -446,13 +446,13 @@
 .sheet-actions {
   flex-direction: row;
   align-items: center;
-  margin-top: var(--s1);
+  margin-top: var(--s12);
 }
 
 .sheet-actions .button {
   flex-grow: 1;
   min-width: 0;
-  margin-right: var(--s1);
+  margin-right: var(--s12);
 }
 
 .toast {
@@ -467,7 +467,7 @@
   padding-left: var(--s2);
   padding-right: var(--s2);
   min-height: var(--touch);
-  margin-top: var(--s1);
+  margin-top: var(--s12);
   font-size: var(--fs-caption);
 }
 
@@ -495,6 +495,6 @@
 
 .setting-value, .diag-report {
   color: var(--muted);
-  font-size: var(--fs-caption);
+  font-size: var(--fs-diag);
   white-space: normal;
 }

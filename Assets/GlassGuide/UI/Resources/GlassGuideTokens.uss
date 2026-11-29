@@ -7,13 +7,19 @@
   --accent: #4FE0CC;
   --danger: #FF7373;
   --fs-title: 28px;
-  --fs-body: 16px;
-  --fs-caption: 12px;
+  --fs-body: 18px;
+  --fs-caption: 14px;
+  --fs-hero: 44px;
+  --fs-diag: 13px;
   --radius: 16px;
   --radius-sm: 8px;
+  --s0: 4px;
   --s1: 8px;
+  --s12: 12px;
   --s2: 16px;
   --s3: 24px;
   --s4: 32px;
-  --touch: 48px;
+  --edge-x: 20px;
+  --edge-y: 16px;
+  --touch: 52px;
 }
