@@ -10,7 +10,7 @@ namespace GlassGuide.UI
     {
         private const int StepCount = 8;
         private const float ReferenceWidth = 1080f;
-        private const float ReferenceHeight = 1920f;
+        private const float ReferenceHeight = 2400f;
 
         public event Action<UiCommand> CommandRaised;
 
@@ -25,6 +25,7 @@ namespace GlassGuide.UI
         private Label _connectStatus;
         private Label _connectQuality;
         private VisualElement _connectFailure;
+        private VisualElement _failureActions;
         private Label _failure;
         private Button _detailsButton;
         private VisualElement _detailsPanel;
@@ -37,6 +38,7 @@ namespace GlassGuide.UI
         private Label _pickerCity;
         private Label _pickerError;
         private VisualElement _pickerEmpty;
+        private VisualElement _emptyActions;
         private ScrollView _landmarkList;
         private VisualElement _landmarkContainer;
         private readonly List<VisualElement> _landmarkRows = new List<VisualElement>();
@@ -119,6 +121,10 @@ namespace GlassGuide.UI
                 Debug.LogError("[GlassGuide] UIDocument root was not created.");
                 return;
             }
+            _root.style.width = Length.Percent(100f);
+            _root.style.height = Length.Percent(100f);
+            _root.style.flexGrow = 1f;
+            _root.style.alignSelf = Align.Stretch;
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (font == null)
@@ -140,6 +146,7 @@ namespace GlassGuide.UI
             _connectStatus = _root.Q<Label>("ConnectStatus");
             _connectQuality = _root.Q<Label>("ConnectQuality");
             _connectFailure = _root.Q<VisualElement>("ConnectFailure");
+            _failureActions = _root.Q<VisualElement>("ConnectActions");
             _failure = _root.Q<Label>("FailureText");
             _detailsButton = _root.Q<Button>("DetailsToggle");
             if (_detailsButton != null)
@@ -151,6 +158,7 @@ namespace GlassGuide.UI
             _pickerCity = _root.Q<Label>("PickerCity");
             _pickerError = _root.Q<Label>("PickerError");
             _pickerEmpty = _root.Q<VisualElement>("PickerEmpty");
+            _emptyActions = _root.Q<VisualElement>("EmptyActions");
             _landmarkList = _root.Q<ScrollView>("LandmarkList");
             _landmarkContainer = _landmarkList != null ? _landmarkList.contentContainer : null;
 
@@ -382,16 +390,27 @@ namespace GlassGuide.UI
             SetScreen(state.Screen);
             ApplyTextScale(state.TextSize);
 
-            Set(_connectCity, !state.StartupFailed && state.HasFix && !string.IsNullOrEmpty(state.City)
+            bool failed = state.StartupFailed;
+            Set(_connectCity, !failed && state.HasFix && !string.IsNullOrEmpty(state.City)
                 ? state.City
                 : "Finding your location");
-            Set(_connectStatus, StatusLine(state));
-            Set(_connectQuality, string.IsNullOrEmpty(state.Quality) ? "Waiting" : state.Quality);
-            Set(_failure, state.StartupFailed ? state.Failure : string.Empty);
-            _connectFailure?.EnableInClassList("active", state.StartupFailed);
+            Set(_connectStatus, failed ? string.Empty : StatusLine(state));
+            if (_connectStatus != null)
+            {
+                _connectStatus.style.display = failed ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+            string chip = QualityChip(state.Quality);
+            Set(_connectQuality, chip);
+            if (_connectQuality != null)
+            {
+                _connectQuality.style.display = string.IsNullOrEmpty(chip) ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+            Set(_failure, failed ? state.Failure : string.Empty);
+            _connectFailure?.EnableInClassList("active", failed);
+            _failureActions?.EnableInClassList("active", failed);
             if (_spinnerHost != null)
             {
-                _spinnerHost.style.display = state.StartupFailed ? DisplayStyle.None : DisplayStyle.Flex;
+                _spinnerHost.style.display = failed ? DisplayStyle.None : DisplayStyle.Flex;
             }
             RenderSteps(state.Steps);
 
@@ -399,6 +418,7 @@ namespace GlassGuide.UI
             bool empty = state.Landmarks == null || state.Landmarks.Length == 0;
             Set(_pickerError, empty ? EmptyMessage(state) : string.Empty);
             _pickerEmpty?.EnableInClassList("active", empty);
+            _emptyActions?.EnableInClassList("active", empty);
             if (_landmarkList != null)
             {
                 _landmarkList.style.display = empty ? DisplayStyle.None : DisplayStyle.Flex;
@@ -452,10 +472,6 @@ namespace GlassGuide.UI
 
         private static string StatusLine(UiState state)
         {
-            if (state.StartupFailed)
-            {
-                return string.IsNullOrEmpty(state.Failure) ? "Startup failed" : state.Failure;
-            }
             if (state.HasFix)
             {
                 return "Searching nearby places...";
@@ -472,6 +488,19 @@ namespace GlassGuide.UI
                 }
             }
             return "Finding your location";
+        }
+
+        private static string QualityChip(string quality)
+        {
+            if (string.IsNullOrWhiteSpace(quality) || quality == "Unknown" || quality == "Waiting")
+            {
+                return string.Empty;
+            }
+            if (quality == "Approximate" || quality.StartsWith("Precise", StringComparison.Ordinal))
+            {
+                return quality;
+            }
+            return string.Empty;
         }
 
         private static string EmptyMessage(UiState state)
