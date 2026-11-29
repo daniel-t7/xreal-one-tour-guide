@@ -1,0 +1,748 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace GlassGuide.UI
+{
+    /// <summary>Phone/Editor view: one UXML tree, one USS theme, five screens.</summary>
+    public sealed class PhoneUiView : MonoBehaviour, IGlassGuideView
+    {
+        private const int StepCount = 8;
+        private const float ReferenceWidth = 1080f;
+        private const float ReferenceHeight = 1920f;
+
+        public event Action<UiCommand> CommandRaised;
+
+        private UIDocument _document;
+        private PanelSettings _panel;
+        private ThemeStyleSheet _theme;
+        private VisualElement _root;
+        private VisualElement _safeArea;
+
+        private VisualElement _spinnerHost;
+        private Label _connectCity;
+        private Label _connectStatus;
+        private Label _connectQuality;
+        private VisualElement _connectFailure;
+        private Label _failure;
+        private Button _detailsButton;
+        private VisualElement _detailsPanel;
+        private VisualElement _stepContainer;
+        private readonly Label[] _stepIcons = new Label[StepCount];
+        private readonly Label[] _stepLabels = new Label[StepCount];
+        private readonly Label[] _stepDetails = new Label[StepCount];
+        private readonly VisualElement[] _stepRows = new VisualElement[StepCount];
+
+        private Label _pickerCity;
+        private Label _pickerError;
+        private VisualElement _pickerEmpty;
+        private ScrollView _landmarkList;
+        private VisualElement _landmarkContainer;
+        private readonly List<VisualElement> _landmarkRows = new List<VisualElement>();
+        private readonly List<Label> _landmarkTitles = new List<Label>();
+        private readonly List<Label> _landmarkDistances = new List<Label>();
+        private readonly List<Label> _landmarkDescriptions = new List<Label>();
+        private readonly List<Clickable> _landmarkClickables = new List<Clickable>();
+        private readonly List<Action> _landmarkActions = new List<Action>();
+
+        private Label _destination;
+        private Label _distance;
+        private Label _factLine;
+        private Label _factFull;
+        private VisualElement _sheet;
+        private Button _sheetButton;
+        private bool _sheetExpanded;
+        private float _sheetPointerStartY;
+        private bool _sheetPointerTracking;
+
+        private NavGraphics.ArrowElement _arrow;
+        private NavGraphics.MapElement _map;
+        private NavGraphics.SpinnerElement _spinner;
+
+        private Label _diagHeader;
+        private Label _diagReport;
+        private Label _headingText;
+        private Label _mockInfo;
+
+        private readonly Dictionary<UiScreen, VisualElement> _screens = new Dictionary<UiScreen, VisualElement>();
+        private readonly Dictionary<string, Button> _buttons = new Dictionary<string, Button>();
+        private readonly List<TextElement> _textElements = new List<TextElement>();
+        private readonly List<float> _baseFontSizes = new List<float>();
+
+        private Label _toast;
+        private UiScreen _screen = UiScreen.Connecting;
+        private bool _detailsOpen;
+        private float _textScale = -1f;
+        private float _toastUntil;
+        private int _lastSafeWidth = -1;
+        private int _lastSafeHeight = -1;
+        private Rect _lastSafeArea;
+        private bool _safeAreaReady;
+        private int _landmarkCount = -1;
+
+        public static PhoneUiView Create(Transform parent)
+        {
+            GameObject host = new GameObject("GlassGuide Phone UI", typeof(PhoneUiView));
+            host.transform.SetParent(parent, false);
+            return host.GetComponent<PhoneUiView>();
+        }
+
+        public void Initialize(UiDeviceMode mode)
+        {
+            VisualTreeAsset tree = Resources.Load<VisualTreeAsset>("GlassGuidePhone");
+            if (tree == null)
+            {
+                Debug.LogError("[GlassGuide] GlassGuidePhone.uxml could not be loaded from Resources.");
+                return;
+            }
+
+            _panel = ScriptableObject.CreateInstance<PanelSettings>();
+            _panel.name = "GlassGuide Runtime Panel";
+            _panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            _panel.referenceResolution = new Vector2Int((int)ReferenceWidth, (int)ReferenceHeight);
+            _panel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            _panel.match = 0.5f;
+            _panel.sortingOrder = 20;
+            _panel.clearColor = false;
+            _panel.clearDepthStencil = true;
+            _theme = ScriptableObject.CreateInstance<ThemeStyleSheet>();
+            _theme.name = "GlassGuide Runtime Theme";
+            _panel.themeStyleSheet = _theme;
+
+            _document = gameObject.AddComponent<UIDocument>();
+            _document.panelSettings = _panel;
+            _document.visualTreeAsset = tree;
+            _root = _document.rootVisualElement;
+            if (_root == null)
+            {
+                Debug.LogError("[GlassGuide] UIDocument root was not created.");
+                return;
+            }
+
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (font == null)
+            {
+                font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            }
+            if (font != null)
+            {
+                _root.style.unityFont = font;
+            }
+            else
+            {
+                Debug.LogError("[GlassGuide] No bundled Latin UI font is available.");
+            }
+
+            _safeArea = _root.Q<VisualElement>("SafeArea");
+            _spinnerHost = _root.Q<VisualElement>("Spinner");
+            _connectCity = _root.Q<Label>("ConnectCity");
+            _connectStatus = _root.Q<Label>("ConnectStatus");
+            _connectQuality = _root.Q<Label>("ConnectQuality");
+            _connectFailure = _root.Q<VisualElement>("ConnectFailure");
+            _failure = _root.Q<Label>("FailureText");
+            _detailsButton = _root.Q<Button>("DetailsToggle");
+            if (_detailsButton != null)
+            {
+                _detailsButton.clicked += ToggleDetails;
+            }
+            _detailsPanel = _root.Q<VisualElement>("DetailsPanel");
+
+            _pickerCity = _root.Q<Label>("PickerCity");
+            _pickerError = _root.Q<Label>("PickerError");
+            _pickerEmpty = _root.Q<VisualElement>("PickerEmpty");
+            _landmarkList = _root.Q<ScrollView>("LandmarkList");
+            _landmarkContainer = _landmarkList != null ? _landmarkList.contentContainer : null;
+
+            _destination = _root.Q<Label>("Destination");
+            _distance = _root.Q<Label>("Distance");
+            _factLine = _root.Q<Label>("Info");
+            if (_factLine != null)
+            {
+                _factLine.pickingMode = PickingMode.Position;
+                _factLine.AddManipulator(new Clickable(ToggleSheet));
+            }
+            _factFull = _root.Q<Label>("FactFull");
+            _sheet = _root.Q<VisualElement>("FactSheet");
+            _sheetButton = _root.Q<Button>("SheetToggle");
+            if (_sheetButton != null)
+            {
+                _sheetButton.clicked += ToggleSheet;
+            }
+            VisualElement sheetCollapsed = _root.Q<VisualElement>("SheetCollapsed");
+            if (sheetCollapsed != null)
+            {
+                sheetCollapsed.RegisterCallback<PointerDownEvent>(OnSheetPointerDown);
+                sheetCollapsed.RegisterCallback<PointerUpEvent>(OnSheetPointerUp);
+            }
+
+            _diagHeader = _root.Q<Label>("DiagHeader");
+            _diagReport = _root.Q<Label>("DiagReport");
+            _headingText = _root.Q<Label>("HeadingText");
+            _mockInfo = _root.Q<Label>("MockInfo");
+            _toast = _root.Q<Label>("Toast");
+            if (_toast != null)
+            {
+                _toast.pickingMode = PickingMode.Ignore;
+            }
+
+            AddScreen(UiScreen.Connecting, "Connecting");
+            AddScreen(UiScreen.LandmarkPicker, "LandmarkPicker");
+            AddScreen(UiScreen.Navigation, "Navigation");
+            AddScreen(UiScreen.Settings, "Settings");
+            AddScreen(UiScreen.Diagnostics, "Diagnostics");
+
+            Bind("RetryStartup", UiAction.RetryStartup);
+            Bind("OpenAppSettings", UiAction.OpenAppSettings);
+            Bind("PickerRetry", UiAction.RetryLandmarks);
+            Bind("PickerRadius", UiAction.UseTenKmRadius);
+            Bind("PickerSettings", UiAction.OpenSettings);
+            Bind("NavPlaces", UiAction.OpenPlaces);
+            Bind("NavSettings", UiAction.OpenSettings);
+            Bind("ReplayAudio", UiAction.TestVoice);
+            Bind("NavMute", UiAction.ToggleMute);
+            Bind("ModeAuto", UiAction.SetMode, 0);
+            Bind("ModePhone", UiAction.SetMode, 1);
+            Bind("ModeGlasses", UiAction.SetMode, 2);
+            Bind("UnitsToggle", UiAction.ToggleUnits);
+            Bind("TextSizeCycle", UiAction.CycleTextSize);
+            Bind("ArrowSizeCycle", UiAction.CycleArrowSize);
+            Bind("MuteToggle", UiAction.ToggleMute);
+            Bind("TestVoice", UiAction.TestVoice);
+            Bind("RadiusCycle", UiAction.CycleRadius);
+            Bind("MotionToggle", UiAction.ToggleMotion);
+            Bind("Redetect", UiAction.Redetect);
+            Bind("CalibrateNorth", UiAction.CalibrateNorth);
+            Bind("OpenDiagnostics", UiAction.OpenDiagnostics);
+            Bind("SettingsClose", UiAction.CloseOverlay);
+            Bind("DiagCopy", UiAction.CopyReport);
+            Bind("DiagClose", UiAction.CloseOverlay);
+
+            BuildSteps();
+            AttachGraphics();
+            TrackStaticText();
+            ApplySafeArea(true);
+        }
+
+        private void AttachGraphics()
+        {
+            if (_spinnerHost != null)
+            {
+                _spinner = NavGraphics.AttachSpinner(_spinnerHost);
+            }
+            VisualElement arrowHost = _root.Q<VisualElement>("ArrowHost");
+            if (arrowHost != null)
+            {
+                _arrow = NavGraphics.AttachArrow(arrowHost);
+            }
+            VisualElement mapHost = _root.Q<VisualElement>("MapHost");
+            if (mapHost != null)
+            {
+                _map = NavGraphics.AttachMap(mapHost);
+            }
+        }
+
+        private void AddScreen(UiScreen screen, string name)
+        {
+            VisualElement element = _root.Q<VisualElement>(name);
+            if (element != null)
+            {
+                _screens[screen] = element;
+            }
+        }
+
+        private void Bind(string name, UiAction action, int index = 0)
+        {
+            Button button = _root.Q<Button>(name);
+            if (button == null)
+            {
+                Debug.LogWarning("[GlassGuide] UI button is missing: " + name);
+                return;
+            }
+
+            _buttons[name] = button;
+            button.clicked += () => CommandRaised?.Invoke(new UiCommand(action, index));
+        }
+
+        private void BuildSteps()
+        {
+            ScrollView list = _root.Q<ScrollView>("StepList");
+            if (list == null)
+            {
+                return;
+            }
+
+            _stepContainer = list.contentContainer;
+            _stepContainer.Clear();
+            for (int i = 0; i < StepCount; i++)
+            {
+                VisualElement row = new VisualElement();
+                row.AddToClassList("step");
+                Label icon = new Label { text = "o" };
+                icon.AddToClassList("step-icon");
+                Label label = new Label { text = string.Empty };
+                label.AddToClassList("step-label");
+                Label detail = new Label { text = string.Empty };
+                detail.AddToClassList("step-detail");
+                row.Add(icon);
+                row.Add(label);
+                row.Add(detail);
+                _stepContainer.Add(row);
+                _stepRows[i] = row;
+                _stepIcons[i] = icon;
+                _stepLabels[i] = label;
+                _stepDetails[i] = detail;
+            }
+        }
+
+        private void TrackStaticText()
+        {
+            _textElements.Clear();
+            _baseFontSizes.Clear();
+            foreach (TextElement text in _root.Query<TextElement>().ToList())
+            {
+                _textElements.Add(text);
+                _baseFontSizes.Add(BaseFontSize(text));
+            }
+        }
+
+        private void ToggleDetails()
+        {
+            _detailsOpen = !_detailsOpen;
+            _detailsPanel?.EnableInClassList("open", _detailsOpen);
+            if (_detailsButton != null)
+            {
+                _detailsButton.text = _detailsOpen ? "Hide details" : "Details";
+            }
+        }
+
+        private void ToggleSheet()
+        {
+            SetSheetExpanded(!_sheetExpanded);
+        }
+
+        private void SetSheetExpanded(bool expanded)
+        {
+            _sheetExpanded = expanded;
+            _sheet?.EnableInClassList("open", expanded);
+            if (_sheetButton != null)
+            {
+                _sheetButton.text = expanded ? "Collapse" : "Expand";
+            }
+        }
+
+        private void OnSheetPointerDown(PointerDownEvent evt)
+        {
+            if (evt.target is Button)
+            {
+                return;
+            }
+            _sheetPointerTracking = true;
+            _sheetPointerStartY = evt.position.y;
+        }
+
+        private void OnSheetPointerUp(PointerUpEvent evt)
+        {
+            if (!_sheetPointerTracking || evt.target is Button)
+            {
+                _sheetPointerTracking = false;
+                return;
+            }
+            _sheetPointerTracking = false;
+
+            float delta = _sheetPointerStartY - evt.position.y;
+            if (delta > 40f)
+            {
+                SetSheetExpanded(true);
+            }
+            else if (delta < -40f)
+            {
+                SetSheetExpanded(false);
+            }
+        }
+
+        public void ShowToast(string message)
+        {
+            if (_toast == null || string.IsNullOrEmpty(message))
+            {
+                return;
+            }
+            _toast.text = message;
+            _toast.AddToClassList("active");
+            _toastUntil = Time.realtimeSinceStartup + 3f;
+        }
+
+        public void Render(UiState state)
+        {
+            if (_root == null || state == null)
+            {
+                return;
+            }
+
+            SetScreen(state.Screen);
+            ApplyTextScale(state.TextSize);
+
+            Set(_connectCity, !state.StartupFailed && state.HasFix && !string.IsNullOrEmpty(state.City)
+                ? state.City
+                : "Finding your location");
+            Set(_connectStatus, StatusLine(state));
+            Set(_connectQuality, string.IsNullOrEmpty(state.Quality) ? "Waiting" : state.Quality);
+            Set(_failure, state.StartupFailed ? state.Failure : string.Empty);
+            _connectFailure?.EnableInClassList("active", state.StartupFailed);
+            if (_spinnerHost != null)
+            {
+                _spinnerHost.style.display = state.StartupFailed ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+            RenderSteps(state.Steps);
+
+            Set(_pickerCity, string.IsNullOrEmpty(state.City) ? "Locating..." : state.City);
+            bool empty = state.Landmarks == null || state.Landmarks.Length == 0;
+            Set(_pickerError, empty ? EmptyMessage(state) : string.Empty);
+            _pickerEmpty?.EnableInClassList("active", empty);
+            if (_landmarkList != null)
+            {
+                _landmarkList.style.display = empty ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+            RenderLandmarks(state.Landmarks);
+
+            Set(_destination, state.HasDestination ? state.Destination : "No destination");
+            Set(_distance, state.HasDestination ? state.Distance : "Waiting");
+            Set(_factLine, state.InfoLine);
+            Set(_factFull, state.InfoLine);
+
+            Set(_diagHeader, state.Fingerprint + " · " + state.ModeName + " · " + state.Provider);
+            Set(_diagReport, state.LogReport);
+            Set(_headingText, state.CompassAvailable
+                ? "Heading " + Mathf.RoundToInt(state.HeadingDegrees) + "° ±" +
+                  Mathf.RoundToInt(state.HeadingAccuracy) + "° · " +
+                  (state.NorthCalibrated ? "calibrated" : "uncalibrated")
+                : "Compass unavailable");
+            Set(_mockInfo, state.IsMock ? "Mock location active (Editor only)" : string.Empty);
+
+            if (_arrow != null)
+            {
+                _arrow.SetTarget(state.HasHeading
+                    ? Mathf.DeltaAngle(state.HeadingDegrees, state.BearingDegrees)
+                    : state.BearingDegrees);
+                _arrow.SetScale(state.ArrowSize);
+                _arrow.SetReduceMotion(state.ReduceMotion);
+            }
+            if (_map != null)
+            {
+                _map.SetData(state.MapPoints, state.HeadingDegrees, state.HasFix, state.HasDestination);
+            }
+            if (_spinner != null)
+            {
+                _spinner.SetReduceMotion(state.ReduceMotion);
+            }
+
+            SetButtonText("UnitsToggle", state.UnitsKm ? "km" : "miles");
+            SetButtonText("TextSizeCycle", Mathf.RoundToInt(state.TextSize) + " px");
+            SetButtonText("ArrowSizeCycle", state.ArrowSize.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+            SetButtonText("MuteToggle", state.MuteAudio ? "Sound off" : "Sound on");
+            SetButtonText("RadiusCycle", state.SearchRadiusKm.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " km");
+            SetButtonText("MotionToggle", state.ReduceMotion ? "Reduced" : "Full");
+            SetButtonText("NavMute", state.MuteAudio ? "Unmute" : "Mute");
+            SetButtonSelected("ModeAuto", state.ModeIndex == 0);
+            SetButtonSelected("ModePhone", state.ModeIndex == 1);
+            SetButtonSelected("ModeGlasses", state.ModeIndex == 2);
+            SetButtonSelected("MuteToggle", state.MuteAudio);
+            SetButtonSelected("NavMute", state.MuteAudio);
+        }
+
+        private static string StatusLine(UiState state)
+        {
+            if (state.StartupFailed)
+            {
+                return string.IsNullOrEmpty(state.Failure) ? "Startup failed" : state.Failure;
+            }
+            if (state.HasFix)
+            {
+                return "Searching nearby places...";
+            }
+            if (state.Steps != null)
+            {
+                for (int i = 0; i < state.Steps.Length; i++)
+                {
+                    UiStep step = state.Steps[i];
+                    if (step.State == UiStepState.Active && !string.IsNullOrEmpty(step.Detail))
+                    {
+                        return step.Detail;
+                    }
+                }
+            }
+            return "Finding your location";
+        }
+
+        private static string EmptyMessage(UiState state)
+        {
+            if (!string.IsNullOrEmpty(state.LandmarkError))
+            {
+                return state.LandmarkError;
+            }
+            return state.HasFix ? "No places found yet." : "Waiting for location.";
+        }
+
+        private void RenderSteps(UiStep[] steps)
+        {
+            if (steps == null)
+            {
+                return;
+            }
+            for (int i = 0; i < StepCount; i++)
+            {
+                if (_stepRows[i] == null)
+                {
+                    continue;
+                }
+                bool visible = i < steps.Length && !string.IsNullOrEmpty(steps[i].Label);
+                _stepRows[i].style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!visible)
+                {
+                    continue;
+                }
+
+                UiStep step = steps[i];
+                _stepLabels[i].text = step.Label;
+                _stepDetails[i].text = string.IsNullOrEmpty(step.Detail)
+                    ? Mathf.RoundToInt(step.ElapsedSeconds) + "s"
+                    : step.Detail + " " + Mathf.RoundToInt(step.ElapsedSeconds) + "s";
+                _stepIcons[i].text = StepIcon(step.State);
+                _stepRows[i].EnableInClassList("done", step.State == UiStepState.Done);
+                _stepRows[i].EnableInClassList("active-step", step.State == UiStepState.Active);
+                _stepRows[i].EnableInClassList("failed", step.State == UiStepState.Failed);
+                _stepRows[i].EnableInClassList("skipped", step.State == UiStepState.Skipped);
+            }
+        }
+
+        private static string StepIcon(UiStepState state)
+        {
+            switch (state)
+            {
+                case UiStepState.Done: return "v";
+                case UiStepState.Active: return "o";
+                case UiStepState.Failed: return "!";
+                case UiStepState.Skipped: return "-";
+                default: return "o";
+            }
+        }
+
+        private void RenderLandmarks(UiLandmark[] landmarks)
+        {
+            if (_landmarkContainer == null)
+            {
+                return;
+            }
+
+            int count = landmarks != null ? landmarks.Length : 0;
+            if (count != _landmarkCount)
+            {
+                for (int i = 0; i < _landmarkRows.Count; i++)
+                {
+                    _landmarkClickables[i].clicked -= _landmarkActions[i];
+                    UntrackText(_landmarkTitles[i]);
+                    UntrackText(_landmarkDistances[i]);
+                    UntrackText(_landmarkDescriptions[i]);
+                    _landmarkRows[i].RemoveFromHierarchy();
+                }
+                _landmarkRows.Clear();
+                _landmarkTitles.Clear();
+                _landmarkDistances.Clear();
+                _landmarkDescriptions.Clear();
+                _landmarkClickables.Clear();
+                _landmarkActions.Clear();
+
+                for (int i = 0; i < count; i++)
+                {
+                    int captured = i;
+                    VisualElement row = new VisualElement();
+                    row.AddToClassList("landmark");
+                    row.pickingMode = PickingMode.Position;
+
+                    VisualElement info = new VisualElement();
+                    info.AddToClassList("landmark-info");
+                    Label title = new Label();
+                    title.AddToClassList("landmark-title");
+                    Label description = new Label();
+                    description.AddToClassList("landmark-description");
+                    info.Add(title);
+                    info.Add(description);
+
+                    Label distance = new Label();
+                    distance.AddToClassList("landmark-distance");
+                    row.Add(info);
+                    row.Add(distance);
+
+                    TrackText(title, 16f);
+                    TrackText(description, 12f);
+                    TrackText(distance, 16f);
+
+                    Action action = () => CommandRaised?.Invoke(new UiCommand(UiAction.SelectLandmark, captured));
+                    Clickable clickable = new Clickable(action);
+                    row.AddManipulator(clickable);
+                    _landmarkContainer.Add(row);
+                    _landmarkRows.Add(row);
+                    _landmarkTitles.Add(title);
+                    _landmarkDistances.Add(distance);
+                    _landmarkDescriptions.Add(description);
+                    _landmarkClickables.Add(clickable);
+                    _landmarkActions.Add(action);
+                }
+                _landmarkCount = count;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                _landmarkTitles[i].text = landmarks[i].Title;
+                _landmarkDescriptions[i].text = landmarks[i].Description;
+                _landmarkDistances[i].text = landmarks[i].Distance;
+            }
+        }
+
+        private void SetScreen(UiScreen screen)
+        {
+            if (_screen == screen)
+            {
+                return;
+            }
+            foreach (KeyValuePair<UiScreen, VisualElement> pair in _screens)
+            {
+                pair.Value.EnableInClassList("active", pair.Key == screen);
+            }
+            _screen = screen;
+        }
+
+        private void ApplyTextScale(float textSize)
+        {
+            float scale = Mathf.Clamp(textSize, 14f, 30f) / 20f;
+            if (Mathf.Abs(scale - _textScale) < 0.01f)
+            {
+                return;
+            }
+            _textScale = scale;
+            for (int i = 0; i < _textElements.Count; i++)
+            {
+                _textElements[i].style.fontSize = _baseFontSizes[i] * scale;
+            }
+        }
+
+        private void ApplySafeArea(bool force)
+        {
+            if (_safeArea == null)
+            {
+                return;
+            }
+            Rect safe = Screen.safeArea;
+            if (!force && _safeAreaReady && Screen.width == _lastSafeWidth &&
+                Screen.height == _lastSafeHeight && safe == _lastSafeArea)
+            {
+                return;
+            }
+
+            _lastSafeWidth = Screen.width;
+            _lastSafeHeight = Screen.height;
+            _lastSafeArea = safe;
+            _safeAreaReady = true;
+
+            float scaleX = ReferenceWidth / Mathf.Max(1f, Screen.width);
+            float scaleY = ReferenceHeight / Mathf.Max(1f, Screen.height);
+            float scale = Mathf.Lerp(scaleX, scaleY, 0.5f);
+            _safeArea.style.paddingLeft = safe.x * scale;
+            _safeArea.style.paddingTop = (Screen.height - safe.y - safe.height) * scale;
+            _safeArea.style.paddingRight = (Screen.width - safe.x - safe.width) * scale;
+            _safeArea.style.paddingBottom = safe.y * scale;
+        }
+
+        private void Update()
+        {
+            ApplySafeArea(false);
+            if (_toast != null && _toast.ClassListContains("active") && Time.realtimeSinceStartup >= _toastUntil)
+            {
+                _toast.RemoveFromClassList("active");
+            }
+        }
+
+        private static float BaseFontSize(TextElement text)
+        {
+            float resolved = text.resolvedStyle.fontSize;
+            if (resolved > 0f)
+            {
+                return resolved;
+            }
+            if (text.ClassListContains("distance") || text.ClassListContains("connect-city") ||
+                text.ClassListContains("title"))
+            {
+                return 28f;
+            }
+            if (text.ClassListContains("caption") || text.ClassListContains("setting-value") ||
+                text.ClassListContains("diag-report"))
+            {
+                return 12f;
+            }
+            return 16f;
+        }
+
+        private void TrackText(TextElement text, float baseSize)
+        {
+            if (text == null)
+            {
+                return;
+            }
+            _textElements.Add(text);
+            _baseFontSizes.Add(baseSize);
+            if (_textScale > 0f)
+            {
+                text.style.fontSize = baseSize * _textScale;
+            }
+        }
+
+        private void UntrackText(TextElement text)
+        {
+            int index = _textElements.IndexOf(text);
+            if (index < 0)
+            {
+                return;
+            }
+            _textElements.RemoveAt(index);
+            _baseFontSizes.RemoveAt(index);
+        }
+
+        private static void Set(Label label, string value)
+        {
+            if (label != null && label.text != value)
+            {
+                label.text = value;
+            }
+        }
+
+        private void SetButtonText(string name, string value)
+        {
+            if (_buttons.TryGetValue(name, out Button button) && button.text != value)
+            {
+                button.text = value;
+            }
+        }
+
+        private void SetButtonSelected(string name, bool selected)
+        {
+            if (_buttons.TryGetValue(name, out Button button))
+            {
+                button.EnableInClassList("selected", selected);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_panel != null)
+            {
+                Destroy(_panel);
+                _panel = null;
+            }
+            if (_theme != null)
+            {
+                Destroy(_theme);
+                _theme = null;
+            }
+        }
+    }
+}

@@ -1,0 +1,142 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+  <ui:VisualElement name="Root" class="root">
+    <Style src="GlassGuideTokens.uss" />
+    <Style src="GlassGuidePhone.uss" />
+    <ui:VisualElement name="SafeArea" class="safe-area">
+      <ui:VisualElement name="Screens" class="screens">
+        <ui:VisualElement name="Connecting" class="screen active">
+          <ui:VisualElement class="connect">
+            <ui:VisualElement class="connect-card">
+              <ui:VisualElement name="Spinner" class="spinner" />
+              <ui:Label name="ConnectCity" text="Finding your location" class="connect-city" />
+              <ui:Label name="ConnectStatus" text="Checking location" class="status" />
+              <ui:Label name="ConnectQuality" text="Waiting" class="chip" />
+              <ui:VisualElement name="ConnectFailure" class="failure">
+                <ui:Label name="FailureText" text="" class="status danger" />
+                <ui:VisualElement name="ConnectActions" class="actions">
+                  <ui:Button name="RetryStartup" text="Retry" class="button primary" />
+                  <ui:Button name="OpenAppSettings" text="System settings" class="button" />
+                </ui:VisualElement>
+              </ui:VisualElement>
+              <ui:Button name="DetailsToggle" text="Details" class="link details-toggle" />
+              <ui:VisualElement name="DetailsPanel" class="details-panel">
+                <ui:ScrollView name="StepList" class="details-list" />
+              </ui:VisualElement>
+            </ui:VisualElement>
+          </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="LandmarkPicker" class="screen">
+          <ui:VisualElement class="picker-header">
+            <ui:Label text="Places near you" class="title" />
+            <ui:Button name="PickerSettings" text="Settings" class="button" />
+          </ui:VisualElement>
+          <ui:Label name="PickerCity" text="" class="caption" />
+          <ui:ScrollView name="LandmarkList" class="list" />
+          <ui:VisualElement name="PickerEmpty" class="empty">
+            <ui:Label name="PickerError" text="" class="status" />
+            <ui:Button name="PickerRetry" text="Try again" class="button primary" />
+            <ui:Button name="PickerRadius" text="Wider search" class="link" />
+          </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="Navigation" class="screen">
+          <ui:VisualElement class="nav-header">
+            <ui:Button name="NavPlaces" text="&lt; Places" class="button" />
+            <ui:Label name="Destination" text="No destination yet" class="title" />
+            <ui:Button name="NavSettings" text="Settings" class="button" />
+          </ui:VisualElement>
+          <ui:VisualElement class="nav-body">
+            <ui:VisualElement class="hero">
+              <ui:VisualElement name="ArrowHost" class="arrow-host" />
+              <ui:Label name="Distance" text="Waiting" class="distance" />
+            </ui:VisualElement>
+            <ui:VisualElement name="MapHost" class="map-host" />
+          </ui:VisualElement>
+          <ui:VisualElement name="FactSheet" class="sheet">
+            <ui:VisualElement name="SheetCollapsed" class="sheet-collapsed">
+              <ui:Button name="SheetToggle" text="Expand" class="button sheet-handle" />
+              <ui:Label name="Info" text="" class="fact" />
+            </ui:VisualElement>
+            <ui:VisualElement name="SheetExpanded" class="sheet-expanded">
+              <ui:Label name="FactFull" text="" class="body-text" />
+              <ui:VisualElement class="sheet-actions">
+                <ui:Button name="ReplayAudio" text="Replay audio" class="button" />
+                <ui:Button name="NavMute" text="Mute" class="button" />
+              </ui:VisualElement>
+            </ui:VisualElement>
+          </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="Settings" class="screen screen-panel">
+          <ui:ScrollView name="SettingsScroll" class="settings-scroll">
+            <ui:Label text="Settings" class="title" />
+            <ui:Label text="Mode" class="section-title" />
+            <ui:VisualElement class="row">
+              <ui:Button name="ModeAuto" text="Auto" class="button" />
+              <ui:Button name="ModePhone" text="Phone" class="button" />
+              <ui:Button name="ModeGlasses" text="Glasses" class="button" />
+            </ui:VisualElement>
+            <ui:Label text="Units" class="section-title" />
+            <ui:VisualElement class="row">
+              <ui:Button name="UnitsToggle" text="km" class="button" />
+            </ui:VisualElement>
+            <ui:Label text="Text size" class="section-title" />
+            <ui:VisualElement class="row">
+              <ui:Button name="TextSizeCycle" text="20" class="button" />
+            </ui:VisualElement>
+            <ui:Label text="Arrow size" class="section-title" />
+            <ui:VisualElement class="row">
+              <ui:Button name="ArrowSizeCycle" text="1.0" class="button" />
+            </ui:VisualElement>
+            <ui:Label text="Audio" class="section-title" />
+            <ui:VisualElement class="row">
+              <ui:Button name="MuteToggle" text="Sound on" class="button" />
+              <ui:Button name="TestVoice" text="Test voice" class="button" />
+            </ui:VisualElement>
+            <ui:Label text="Motion" class="section-title" />
+            <ui:VisualElement class="row">
+              <ui:Button name="MotionToggle" text="Full" class="button" />
+            </ui:VisualElement>
+            <ui:Label text="Search radius" class="section-title" />
+            <ui:VisualElement class="row">
+              <ui:Button name="RadiusCycle" text="5 km" class="button" />
+            </ui:VisualElement>
+            <ui:Label text="Location" class="section-title" />
+            <ui:VisualElement class="row">
+              <ui:Button name="Redetect" text="Re-detect location" class="button" />
+            </ui:VisualElement>
+            <ui:Label text="North calibration" class="section-title" />
+            <ui:Label name="HeadingText" text="Heading unavailable" class="setting-value" />
+            <ui:VisualElement class="row">
+              <ui:Button name="CalibrateNorth" text="Calibrate north" class="button" />
+            </ui:VisualElement>
+            <ui:Label text="Diagnostics" class="section-title" />
+            <ui:VisualElement class="row">
+              <ui:Button name="OpenDiagnostics" text="Open diagnostics" class="button" />
+            </ui:VisualElement>
+            <ui:Label name="MockInfo" text="" class="setting-value" />
+            <ui:VisualElement class="row">
+              <ui:Button name="SettingsClose" text="Done" class="button primary" />
+            </ui:VisualElement>
+          </ui:ScrollView>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="Diagnostics" class="screen screen-panel">
+          <ui:VisualElement class="settings-scroll">
+            <ui:Label text="Diagnostics" class="title" />
+            <ui:Label name="DiagHeader" text="" class="caption" />
+            <ui:ScrollView name="DiagScroll" class="diag-scroll">
+              <ui:Label name="DiagReport" text="" class="diag-report" />
+            </ui:ScrollView>
+            <ui:VisualElement class="row">
+              <ui:Button name="DiagCopy" text="Copy report" class="button primary" />
+              <ui:Button name="DiagClose" text="Done" class="button" />
+            </ui:VisualElement>
+          </ui:VisualElement>
+        </ui:VisualElement>
+      </ui:VisualElement>
+      <ui:Label name="Toast" text="" class="toast" />
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>

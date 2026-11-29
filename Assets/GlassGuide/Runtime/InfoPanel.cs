@@ -6,25 +6,22 @@ namespace GlassGuide
 {
     /// <summary>
     /// Sparse world-space landmark card for optical see-through glasses.
-    /// Phone mode uses the screen HUD instead; black is transparent on
-    /// glasses, so this card uses a bright outline and no filled area.
+    /// Black is transparent, so the card has only a bright outline and text.
     /// </summary>
     public sealed class InfoPanel : MonoBehaviour
     {
         private Camera _camera;
-        private UiCard _card;
         private TextMeshProUGUI _title;
         private TextMeshProUGUI _body;
         private float _distance;
         private float _lateral;
         private bool _visible;
 
+        public bool IsEnabled { get; set; } = true;
+
         public static InfoPanel Create(Transform parent, Camera camera, AppSettings settings)
         {
-            GameObject gameObject = new GameObject(
-                "GlassGuide Info Panel",
-                typeof(RectTransform),
-                typeof(Canvas));
+            GameObject gameObject = new GameObject("GlassGuide Info Panel", typeof(RectTransform), typeof(Canvas));
             gameObject.transform.SetParent(parent, false);
 
             RectTransform rect = gameObject.GetComponent<RectTransform>();
@@ -36,75 +33,98 @@ namespace GlassGuide
             canvas.worldCamera = camera;
             canvas.sortingOrder = 20;
 
+            Image card = CreateImage(gameObject.transform, "Card", Color.black);
+            Stretch(card.rectTransform, 0f);
+            Outline outline = card.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.31f, 0.88f, 0.8f, 1f);
+            outline.effectDistance = new Vector2(3f, 3f);
+
+            TMP_FontAsset font = LoadFont();
             InfoPanel panel = gameObject.AddComponent<InfoPanel>();
             panel._camera = camera;
             panel._distance = settings != null ? settings.panelDistanceMeters : 1.4f;
             panel._lateral = settings != null ? settings.panelLateralMeters : 0.35f;
-
-            UiCard card = UiFactory.CreateCard(
-                gameObject.transform,
-                "Landmark Card",
-                Vector2.zero,
-                Vector2.one,
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                Vector2.zero,
-                UiTint.CardFill,
-                UiTint.CardBorder);
-            panel._card = card;
-
-            UiIconGraphic pin = UiFactory.CreateIcon(
-                card.Content, "Pin", UiIcon.Pin, UiTheme.Measure(UiMeasure.IconLarge), UiTint.Accent);
-            UiFactory.SetRect(pin.rectTransform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                Vector2.zero, Vector2.one * UiTheme.Measure(UiMeasure.IconLarge));
-
-            panel._title = UiFactory.CreateLabel(
-                card.Content, "Title", string.Empty,
-                UiTypeRole.Title, UiTint.TextPrimary, TextAlignmentOptions.TopLeft);
-            UiFactory.SetRect(panel._title.rectTransform,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
-                new Vector2(UiTheme.Space(9f), -UiTheme.Space(1f)),
-                new Vector2(-UiTheme.Space(9f), UiTheme.Space(8f)));
-
-            panel._body = UiFactory.CreateLabel(
-                card.Content, "Body", string.Empty,
-                UiTypeRole.Body, UiTint.TextSecondary, TextAlignmentOptions.TopLeft, true);
-            panel._body.rectTransform.anchorMin = Vector2.zero;
-            panel._body.rectTransform.anchorMax = Vector2.one;
-            panel._body.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            panel._body.rectTransform.offsetMin = new Vector2(UiTheme.Space(1f), UiTheme.Space(6f));
-            panel._body.rectTransform.offsetMax = new Vector2(-UiTheme.Space(1f), -UiTheme.Space(12f));
-
-            TextMeshProUGUI footer = UiFactory.CreateLabel(
-                card.Content, "Footer", "Auto-advances shortly",
-                UiTypeRole.Meta, UiTint.TextMeta, TextAlignmentOptions.BottomLeft);
-            UiFactory.SetRect(footer.rectTransform,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f),
-                Vector2.zero, new Vector2(0f, UiTheme.Space(4f)));
+            panel._title = CreateText(
+                gameObject.transform, "Title", string.Empty, 44f, Color.white, font,
+                TextAlignmentOptions.TopLeft, new Vector2(30f, -24f), new Vector2(-60f, 90f));
+            panel._body = CreateText(
+                gameObject.transform, "Body", string.Empty, 30f, new Color(0.31f, 0.88f, 0.8f), font,
+                TextAlignmentOptions.TopLeft, new Vector2(30f, -130f), new Vector2(-60f, 260f));
+            CreateText(
+                gameObject.transform, "Footer", "Auto-advances shortly", 24f,
+                new Color(0.7f, 0.78f, 0.8f), font, TextAlignmentOptions.BottomLeft,
+                new Vector2(30f, 40f), new Vector2(-60f, 50f));
 
             gameObject.SetActive(false);
             return panel;
         }
 
+        private static TMP_FontAsset LoadFont()
+        {
+            TMP_FontAsset font = Resources.Load<TMP_FontAsset>("GlassGuideFont");
+            if (font == null)
+            {
+                font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+            }
+            if (font == null)
+            {
+                font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF - Fallback");
+            }
+            return font;
+        }
+
+        private static Image CreateImage(Transform parent, string name, Color color)
+        {
+            GameObject child = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            child.transform.SetParent(parent, false);
+            Image image = child.GetComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        private static TextMeshProUGUI CreateText(
+            Transform parent, string name, string value, float size, Color color,
+            TMP_FontAsset font, TextAlignmentOptions alignment, Vector2 anchoredPosition, Vector2 dimensions)
+        {
+            GameObject child = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            child.transform.SetParent(parent, false);
+            TextMeshProUGUI text = child.GetComponent<TextMeshProUGUI>();
+            text.font = font;
+            text.text = value;
+            text.fontSize = size;
+            text.color = color;
+            text.alignment = alignment;
+            text.textWrappingMode = TextWrappingModes.Normal;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+            text.raycastTarget = false;
+            RectTransform rect = text.rectTransform;
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = new Vector2(1f, 1f);
+            rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = anchoredPosition;
+            rect.sizeDelta = dimensions;
+            return text;
+        }
+
+        private static void Stretch(RectTransform rect, float inset)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = Vector2.one * inset;
+            rect.offsetMax = Vector2.one * -inset;
+        }
+
         public void Show(Waypoint waypoint)
         {
-            // Phone keeps the screen HUD clean; only glasses use world space.
-            if (waypoint == null || !UiTheme.IsGlasses)
+            if (!IsEnabled || waypoint == null)
             {
                 return;
             }
 
-            if (_title != null)
-            {
-                _title.SetText(waypoint.name);
-            }
-
-            if (_body != null)
-            {
-                _body.SetText(waypoint.text);
-            }
-
+            _title.text = waypoint.name;
+            _body.text = waypoint.text ?? string.Empty;
             gameObject.SetActive(true);
             _visible = true;
             UpdateTransform();
@@ -114,7 +134,7 @@ namespace GlassGuide
         {
             if (_body != null && !string.IsNullOrEmpty(text))
             {
-                _body.SetText(text);
+                _body.text = text;
             }
         }
 

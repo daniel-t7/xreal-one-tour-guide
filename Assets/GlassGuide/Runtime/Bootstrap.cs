@@ -33,9 +33,8 @@ namespace GlassGuide
         private GuideController _guide;
         private PoiService _poi;
         private GuideLLM _llm;
-        private GuideHud _hud;
+        private GlassGuidePresenter _presenter;
         private ConnectionProcess _connection;
-        private ArrowNavigator _arrow;
         private InfoPanel _infoPanel;
         private Camera _camera;
         private TrackedPoseDriver _poseDriver;
@@ -77,8 +76,6 @@ namespace GlassGuide
 
             _settings = AppSettings.Load();
             CurrentMode = ResolveMode(_settings);
-            UiTheme.SetMode(CurrentMode);
-            UiTheme.SetReduceMotion(_settings.reduceMotion);
 
             DiagnosticLog.Add("Startup", "GlassGuide started. Fingerprint " + BuildInfo.Fingerprint);
             DiagnosticLog.Add("Startup", "Mode: " + (Application.isEditor ? "EDITOR" : CurrentMode.ToString()));
@@ -92,6 +89,7 @@ namespace GlassGuide
             _poi = gameObject.AddComponent<PoiService>();
             _llm = gameObject.AddComponent<GuideLLM>();
             _infoPanel = InfoPanel.Create(transform, _camera, _settings);
+            _infoPanel.IsEnabled = CurrentMode == DeviceMode.Glasses;
 
             _gps.Initialize(() => _camera != null ? _camera.transform.eulerAngles.y : 0f, _settings, null);
             _tts.Initialize(_settings.ttsLanguage);
@@ -103,37 +101,45 @@ namespace GlassGuide
             _connection = new ConnectionProcess();
             _connection.Initialize(_gps, _settings);
 
-            _hud = gameObject.AddComponent<GuideHud>();
-            _arrow = _hud.Initialize(
-                _gps,
-                _guide,
-                _tts,
+            _presenter = new GlassGuidePresenter();
+            _presenter.Initialize(
+                transform,
+                _camera,
                 _settings,
+                _gps,
+                _tts,
+                _guide,
                 _connection,
-                CurrentMode,
-                OnSettingsChanged,
-                StartNavigationTo);
-
-            _hud.SetLandmarksRefreshCallback(() =>
+                CurrentMode);
+            _presenter.SettingsChangedCallback = OnSettingsChanged;
+            _presenter.RefreshLandmarksCallback = () =>
             {
                 if (!_poiRefreshRunning)
                 {
                     StartCoroutine(RefreshLandmarks(null, true));
                 }
-            });
-            _hud.SetLandmarksRadiusRefreshCallback(radius =>
+            };
+            _presenter.RefreshLandmarksRadiusCallback = radius =>
             {
                 if (!_poiRefreshRunning)
                 {
                     StartCoroutine(RefreshLandmarks(radius, true));
                 }
-            });
-            _hud.SetLandmarksRedetectCallback(RequestLandmarkRedetection);
-            _hud.SetStartupRetryCallback(RetryStartup);
+            };
+            _presenter.RedetectCallback = RequestLandmarkRedetection;
+            _presenter.RetryStartupCallback = RetryStartup;
 
             _gps.StartService();
             BeginStartup();
             yield break;
+        }
+
+        private void Update()
+        {
+            if (_presenter != null)
+            {
+                _presenter.Tick();
+            }
         }
 
         private void BeginStartup()
@@ -173,11 +179,11 @@ namespace GlassGuide
             if (curatedRoute != null)
             {
                 _guide.SetRoute(curatedRoute);
-                _hud.ShowCuratedRoute(curatedRoute, () =>
+                _presenter.ShowCuratedRoute(curatedRoute, () =>
                 {
                     _guide.SetRoute(curatedRoute);
                     _guide.StartTour();
-                    _hud.ShowMessage("Navigating: " + curatedRoute.displayName);
+                    _presenter.ShowMessage("Navigating: " + curatedRoute.displayName);
                 });
             }
 
@@ -220,7 +226,7 @@ namespace GlassGuide
                     {
                         _settings.searchRadiusKm = 10f;
                         _settings.Save();
-                        _hud.RefreshSettingsUi();
+                        _presenter.RefreshSettingsUi();
                     }
                 }
 
@@ -245,7 +251,7 @@ namespace GlassGuide
                 _connection.MarkLandmarksSkipped("No location fix; landmarks were not invented.");
             }
 
-            _hud.ShowLandmarks(landmarks, StartNavigationTo, poiError);
+            _presenter.ShowLandmarks(landmarks, StartNavigationTo, poiError);
             _connection.MarkRouteReady(landmarks.Count + (curatedRoute != null ? 1 : 0));
             if (!_landmarkMonitorStarted)
             {
@@ -255,7 +261,7 @@ namespace GlassGuide
 
             if (landmarks.Count == 0 && curatedRoute == null)
             {
-                _hud.ShowMessage("No landmarks found. Increase the radius in Settings, or add a real route.json.");
+                _presenter.ShowMessage("No landmarks found. Increase the radius in Settings, or add a real route.json.");
             }
 
             _startupRunning = false;
@@ -269,7 +275,7 @@ namespace GlassGuide
             }
 
             DiagnosticLog.Add("Startup", "Retrying startup checks after user action.");
-            _hud.ResetForStartupRetry();
+            _presenter.ResetForStartupRetry();
             _connection.Initialize(_gps, _settings);
             _hasPoiOrigin = false;
             _lastPoiQuality = GpsService.LocationQuality.Unknown;
@@ -279,13 +285,12 @@ namespace GlassGuide
 
         private DeviceMode ResolveMode(AppSettings settings)
         {
-            // The Editor badge is handled by GuideHud via Application.isEditor.
+            string requested = settings != null ? settings.mode : "Auto";
             if (Application.isEditor)
             {
-                return DeviceMode.Unknown;
+                return requested == "Phone" ? DeviceMode.Phone :
+                       requested == "Glasses" ? DeviceMode.Glasses : DeviceMode.Unknown;
             }
-
-            string requested = settings != null ? settings.mode : "Auto";
             if (requested == "Glasses")
             {
                 return DeviceMode.Glasses;
@@ -343,11 +348,11 @@ namespace GlassGuide
             _xrealDisplayOn = state == Unity.XR.XREAL.XREALDisplayState.DISPLAY_ON;
             DiagnosticLog.Add("Mode", "XREAL display state: " + state);
 
-            if (_hud != null && _settings != null && _settings.mode == "Auto")
+            if (_presenter != null && _settings != null && _settings.mode == "Auto")
             {
                 CurrentMode = ResolveMode(_settings);
                 ApplyModeToCamera(CurrentMode);
-                _hud.SetMode(CurrentMode);
+                _presenter.SetMode(CurrentMode);
                 if (_infoPanel != null && CurrentMode != DeviceMode.Glasses)
                 {
                     _infoPanel.Hide();
@@ -362,14 +367,11 @@ namespace GlassGuide
             CurrentMode = ResolveMode(settings);
             _tts.SetMuted(settings.muteAudio);
             ApplyModeToCamera(CurrentMode);
-            _hud.SetMode(CurrentMode);
+            _presenter.SetMode(CurrentMode);
             if (_infoPanel != null && CurrentMode != DeviceMode.Glasses)
             {
                 _infoPanel.Hide();
             }
-
-            _arrow.SetUnits(settings.unitsKm);
-            _arrow.SetArrowSize(settings.arrowSize);
 
             DiagnosticLog.Add("Settings", "Saved mode=" + settings.mode +
                                           " units=" + (settings.unitsKm ? "km" : "mi") +
@@ -419,7 +421,7 @@ namespace GlassGuide
         {
             if (_redetectRunning)
             {
-                _hud.ShowToast("Location re-detection is already running");
+                _presenter.ShowToast("Location re-detection is already running");
                 return;
             }
 
@@ -467,7 +469,7 @@ namespace GlassGuide
             {
                 _redetectRunning = false;
                 DiagnosticLog.Add("Landmarks", "Re-detect timed out before a new fix; keeping the current position.");
-                _hud.ShowToast("No new location fix yet; search was not repeated");
+                _presenter.ShowToast("No new location fix yet; search was not repeated");
                 yield break;
             }
 
@@ -486,9 +488,9 @@ namespace GlassGuide
             if (_gps == null || !_gps.HasFix)
             {
                 DiagnosticLog.Add("Landmarks", "Refresh skipped: no location fix.");
-                if (_hud != null)
+                if (_presenter != null)
                 {
-                    _hud.ShowToast("No location fix yet");
+                    _presenter.ShowToast("No location fix yet");
                 }
 
                 yield break;
@@ -516,8 +518,8 @@ namespace GlassGuide
                 _lastPoiLongitude = longitude;
                 _hasPoiOrigin = true;
                 _lastPoiQuality = _gps.Quality;
-                _hud.ShowLandmarks(results, StartNavigationTo, null);
-                _hud.ShowToast("Landmarks updated for current location");
+                _presenter.ShowLandmarks(results, StartNavigationTo, null);
+                _presenter.ShowToast("Landmarks updated for current location");
                 DiagnosticLog.Add("Landmarks", "Refreshed near " +
                                   latitude.ToString("F5", CultureInfo.InvariantCulture) + "," +
                                   longitude.ToString("F5", CultureInfo.InvariantCulture) +
@@ -526,11 +528,11 @@ namespace GlassGuide
             else
             {
                 DiagnosticLog.Add("Landmarks", "Refresh unavailable: " + error);
-                _hud.ShowLandmarkError(error);
+                _presenter.ShowLandmarkError(error);
                 bool throttled = error.IndexOf("throttled", StringComparison.OrdinalIgnoreCase) >= 0;
-                if (_hud != null && !throttled)
+                if (_presenter != null && !throttled)
                 {
-                    _hud.ShowToast("Landmark update unavailable");
+                    _presenter.ShowToast("Landmark update unavailable");
                 }
             }
 
@@ -572,13 +574,6 @@ namespace GlassGuide
             _poseDriver = null;
             ApplyModeToCamera(mode, cameraObject);
 
-#if UNITY_EDITOR
-            if (mode == DeviceMode.Glasses)
-            {
-                cameraObject.AddComponent<EditorHeadLook>();
-            }
-#endif
-
             return camera;
         }
 
@@ -593,6 +588,27 @@ namespace GlassGuide
             {
                 return;
             }
+
+            if (_infoPanel != null)
+            {
+                _infoPanel.IsEnabled = mode == DeviceMode.Glasses;
+            }
+
+#if UNITY_EDITOR
+            EditorHeadLook headLook = cameraObject.GetComponent<EditorHeadLook>();
+            if (mode == DeviceMode.Glasses)
+            {
+                if (headLook == null)
+                {
+                    headLook = cameraObject.AddComponent<EditorHeadLook>();
+                }
+                headLook.enabled = true;
+            }
+            else if (headLook != null)
+            {
+                headLook.enabled = false;
+            }
+#endif
 
             if (mode != DeviceMode.Glasses)
             {
@@ -624,7 +640,16 @@ namespace GlassGuide
 
         private void SetupEventSystem()
         {
-            EventSystem system = FindAnyObjectByType<EventSystem>();
+            EventSystem[] systems = FindObjectsByType<EventSystem>(FindObjectsInactive.Include);
+            EventSystem system = systems.Length > 0 ? systems[0] : null;
+            for (int i = 1; i < systems.Length; i++)
+            {
+                if (systems[i] != null)
+                {
+                    Destroy(systems[i].gameObject);
+                }
+            }
+
             if (system == null)
             {
                 GameObject eventSystemObject = new GameObject(
@@ -693,12 +718,18 @@ namespace GlassGuide
 
             _guide.SetRoute(route);
             _guide.StartTour();
-            _hud.ShowMessage("Navigating to " + poi.title);
+            _presenter.ShowMessage("Navigating to " + poi.title);
             DiagnosticLog.Add("Navigation", "Started navigation to " + poi.title);
         }
 
         private void OnDestroy()
         {
+            if (_presenter != null)
+            {
+                _presenter.Dispose();
+                _presenter = null;
+            }
+
 #if UNITY_ANDROID && !UNITY_EDITOR
             Unity.XR.XREAL.XREALCallbackHandler.OnXREALGlassesScreenStatus -= OnXrealScreenStatus;
 #endif

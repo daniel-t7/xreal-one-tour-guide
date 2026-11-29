@@ -372,8 +372,8 @@ namespace GlassGuide
             }
 
             RawHeading = heading;
-            // TrueHeading is the calibrated value consumed by ArrowNavigator
-            // and MiniMap. RawHeading is kept for diagnostics/on-screen detail.
+            // TrueHeading is the calibrated value consumed by the navigation UI.
+            // RawHeading is kept for diagnostics/on-screen detail.
             TrueHeading = ApplyNorthOffset(heading);
             _hasCompass = true;
             CompassAccuracy = usingTrueHeading ? 0.5f : 2f;

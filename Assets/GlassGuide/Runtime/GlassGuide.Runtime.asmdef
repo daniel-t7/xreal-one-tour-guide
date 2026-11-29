@@ -2,6 +2,7 @@
     "name": "GlassGuide.Runtime",
     "rootNamespace": "GlassGuide",
     "references": [
+        "GlassGuide.UI",
         "UnityEngine.UI",
         "Unity.TextMeshPro",
         "Unity.InputSystem",

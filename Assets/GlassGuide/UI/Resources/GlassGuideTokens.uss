@@ -1,0 +1,19 @@
+:root, .root {
+  --bg: #0B0F14;
+  --panel: #131A22;
+  --panel-solid: #1A2430;
+  --text: #F4F7FA;
+  --muted: #A8B3C0;
+  --accent: #4FE0CC;
+  --danger: #FF7373;
+  --fs-title: 28px;
+  --fs-body: 16px;
+  --fs-caption: 12px;
+  --radius: 16px;
+  --radius-sm: 8px;
+  --s1: 8px;
+  --s2: 16px;
+  --s3: 24px;
+  --s4: 32px;
+  --touch: 48px;
+}

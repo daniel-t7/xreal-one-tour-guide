@@ -1,0 +1,501 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using GlassGuide.UI;
+using UnityEngine;
+
+namespace GlassGuide
+{
+    /// <summary>
+    /// Builds the UI state from UI-free services and turns view commands back
+    /// into game actions. This is the only object that knows both sides.
+    /// </summary>
+    public sealed class GlassGuidePresenter
+    {
+        private readonly UiState _state = new UiState();
+        private readonly float[] _mapPoint = new float[2];
+
+        private AppSettings _settings;
+        private GpsService _gps;
+        private TtsService _tts;
+        private GuideController _guide;
+        private ConnectionProcess _connection;
+        private Bootstrap.DeviceMode _deviceMode;
+        private IGlassGuideView _view;
+        private Transform _viewParent;
+        private Camera _worldCamera;
+
+        private List<PoiResult> _landmarks = new List<PoiResult>();
+        private Action<PoiResult> _selectLandmark;
+        private Action _curatedAction;
+        private string _curatedName;
+        private string _message = string.Empty;
+        private string _landmarkError = string.Empty;
+        private bool _autoOpenPicker;
+        private bool _landmarksReady;
+        private float _startupStart = Time.realtimeSinceStartup;
+        private float _nextPoll;
+
+        public Action RefreshLandmarksCallback;
+        public Action<int> RefreshLandmarksRadiusCallback;
+        public Action RedetectCallback;
+        public Action RetryStartupCallback;
+        public Action<AppSettings> SettingsChangedCallback;
+
+        public void Initialize(
+            Transform parent,
+            Camera worldCamera,
+            AppSettings settings,
+            GpsService gps,
+            TtsService tts,
+            GuideController guide,
+            ConnectionProcess connection,
+            Bootstrap.DeviceMode mode)
+        {
+            _settings = settings;
+            _gps = gps;
+            _tts = tts;
+            _guide = guide;
+            _connection = connection;
+            _deviceMode = mode;
+            _viewParent = parent;
+            _worldCamera = worldCamera;
+            _state.Screen = UiScreen.Connecting;
+            _state.Mode = ToUiMode(mode);
+            CreateView(parent, worldCamera);
+        }
+
+        private void CreateView(Transform parent, Camera worldCamera)
+        {
+            _view = UiViewFactory.Create(parent, ToUiMode(_deviceMode), worldCamera);
+            _view.CommandRaised += OnCommand;
+            _view.Render(_state);
+        }
+
+        private static UiDeviceMode ToUiMode(Bootstrap.DeviceMode mode)
+        {
+            return mode == Bootstrap.DeviceMode.Glasses ? UiDeviceMode.Glasses : UiDeviceMode.Phone;
+        }
+
+        public void SetMode(Bootstrap.DeviceMode mode)
+        {
+            if (_deviceMode == mode)
+            {
+                return;
+            }
+
+            Transform parent = _viewParent;
+            if (parent == null && _view is MonoBehaviour view)
+            {
+                parent = view.transform.parent;
+            }
+            if (parent == null)
+            {
+                return;
+            }
+
+            if (_view != null)
+            {
+                _view.CommandRaised -= OnCommand;
+                _view.Dispose();
+                if (_view is MonoBehaviour oldView)
+                {
+                    UnityEngine.Object.Destroy(oldView.gameObject);
+                }
+            }
+
+            _viewParent = parent;
+            _worldCamera = _worldCamera != null ? _worldCamera : Camera.main;
+            _deviceMode = mode;
+            _state.Mode = ToUiMode(mode);
+            CreateView(parent, _worldCamera);
+        }
+
+        public void Tick()
+        {
+            if (_view == null || Time.realtimeSinceStartup < _nextPoll)
+            {
+                return;
+            }
+
+            _nextPoll = Time.realtimeSinceStartup + 0.2f;
+            _connection.RefreshElapsedTimes();
+            BuildState();
+            _view.Render(_state);
+        }
+
+        private void BuildState()
+        {
+            _state.IsEditor = Application.isEditor;
+            _state.ModeName = _settings.mode;
+            _state.ModeIndex = _settings.mode == "Phone" ? 1 : _settings.mode == "Glasses" ? 2 : 0;
+            _state.UnitsKm = _settings.unitsKm;
+            _state.TextSize = _settings.textSize;
+            _state.MuteAudio = _settings.muteAudio;
+            _state.ReduceMotion = _settings.reduceMotion;
+            _state.ArrowSize = _settings.arrowSize;
+            _state.SearchRadiusKm = _settings.searchRadiusKm;
+            _state.City = string.IsNullOrEmpty(_gps.CityName) ? "Locating…" : _gps.CityName;
+            _state.Quality = _gps.QualityString;
+            _state.HasFix = _gps.HasFix;
+            _state.Failure = _connection.FailureReason;
+            _state.StartupFailed = _connection.IsProcessFailed;
+            _state.ElapsedSeconds = Time.realtimeSinceStartup - _startupStart;
+            _state.LandmarkCount = _landmarks.Count + (_curatedAction != null ? 1 : 0);
+            _state.LandmarkError = _landmarkError;
+            _state.CompassAvailable = _gps.HasCompass || Application.isEditor;
+            _state.HeadingDegrees = _gps.TrueHeading;
+            _state.HeadingAccuracy = _gps.CompassAccuracy;
+            _state.NorthCalibrated = _gps.IsNorthCalibrated;
+            _state.IsMock = _gps.IsMock;
+            _state.Fingerprint = BuildInfo.Fingerprint;
+            _state.Permissions = "Permission " + (_gps.HasLocationPermission ? "granted" : "denied") +
+                                 " · services " + (_gps.LocationServicesEnabled ? "on" : "off");
+            _state.Provider = _gps.Provider + " · " + _gps.QualityString;
+            _state.LastError = string.IsNullOrEmpty(_gps.LastError) ? _connection.FailureReason : _gps.LastError;
+            _state.LogReport = _state.Screen == UiScreen.Diagnostics ? BuildReport() : string.Empty;
+
+            IList<ConnectionProcess.StepState> steps = _connection.Steps;
+            if (_state.Steps.Length != steps.Count)
+            {
+                _state.Steps = new UiStep[steps.Count];
+            }
+            for (int i = 0; i < steps.Count; i++)
+            {
+                ConnectionProcess.StepState step = steps[i];
+                _state.Steps[i] = new UiStep(
+                    step.label,
+                    step.detail,
+                    MapStepState(step.state),
+                    step.elapsedSeconds);
+            }
+
+            BuildLandmarkState();
+            BuildNavigationState();
+            _state.Revision++;
+        }
+
+        private static UiStepState MapStepState(ConnectionProcess.StepStateEnum state)
+        {
+            switch (state)
+            {
+                case ConnectionProcess.StepStateEnum.InProgress: return UiStepState.Active;
+                case ConnectionProcess.StepStateEnum.Done: return UiStepState.Done;
+                case ConnectionProcess.StepStateEnum.Failed: return UiStepState.Failed;
+                case ConnectionProcess.StepStateEnum.Skipped: return UiStepState.Skipped;
+                default: return UiStepState.Pending;
+            }
+        }
+
+        private void BuildLandmarkState()
+        {
+            int count = _landmarks.Count + (_curatedAction != null ? 1 : 0);
+            if (_state.Landmarks.Length != count)
+            {
+                _state.Landmarks = new UiLandmark[count];
+            }
+
+            int offset = 0;
+            if (_curatedAction != null)
+            {
+                _state.Landmarks[0] = new UiLandmark(-1, _curatedName, "Route", "Start the curated route");
+                offset = 1;
+            }
+
+            for (int i = 0; i < _landmarks.Count; i++)
+            {
+                PoiResult poi = _landmarks[i];
+                _state.Landmarks[offset + i] = new UiLandmark(
+                    i,
+                    poi.title,
+                    FormatDistance(poi.distanceMeters),
+                    string.IsNullOrEmpty(poi.extract) ? string.Empty : poi.extract);
+            }
+        }
+
+        private void BuildNavigationState()
+        {
+            Waypoint waypoint = _guide != null ? _guide.CurrentWaypoint : null;
+            bool navigating = waypoint != null && _guide.State == GuideState.Navigating;
+            _state.HasDestination = navigating;
+            _state.Destination = navigating ? waypoint.name : string.Empty;
+            _state.Distance = navigating ? FormatDistance(_guide.DistanceToCurrent) : string.Empty;
+            _state.InfoLine = string.IsNullOrEmpty(_message) ? _gps.Status : _message;
+            _state.HasHeading = _gps.HasHeading;
+
+            if (navigating && _gps.HasFix)
+            {
+                _state.BearingDegrees = (float)GeoMath.InitialBearing(
+                    _gps.Latitude, _gps.Longitude, waypoint.latitude, waypoint.longitude);
+                GeoMath.EastNorth offset = GeoMath.OffsetMeters(
+                    _gps.Latitude, _gps.Longitude, waypoint.latitude, waypoint.longitude);
+                float scale = 1f / Mathf.Max(20f, _settings.mapRadiusMeters);
+                _mapPoint[0] = Mathf.Clamp((float)offset.East * scale, -1f, 1f);
+                _mapPoint[1] = Mathf.Clamp((float)offset.North * scale, -1f, 1f);
+                _state.MapPoints = _mapPoint;
+            }
+            else
+            {
+                _state.BearingDegrees = 0f;
+            }
+        }
+
+        private string FormatDistance(double meters)
+        {
+            if (_settings.unitsKm)
+            {
+                return meters >= 1000d
+                    ? (meters / 1000d).ToString("0.0", CultureInfo.InvariantCulture) + " km"
+                    : Mathf.RoundToInt((float)meters) + " m";
+            }
+            double feet = meters * 3.28084d;
+            return feet >= 5280d
+                ? (feet / 5280d).ToString("0.0", CultureInfo.InvariantCulture) + " mi"
+                : Mathf.RoundToInt((float)feet) + " ft";
+        }
+
+        private string BuildReport()
+        {
+            StringBuilder report = new StringBuilder();
+            report.AppendLine("GlassGuide " + BuildInfo.Fingerprint);
+            report.AppendLine("Mode: " + (_state.IsEditor ? "EDITOR" : _deviceMode.ToString()) + " / " + _settings.mode);
+            report.AppendLine(_state.Permissions);
+            report.AppendLine("Provider: " + _state.Provider);
+            report.AppendLine("Last error: " + (string.IsNullOrEmpty(_state.LastError) ? "none" : _state.LastError));
+            report.AppendLine("UI screen: " + _state.Screen + " · landmarks: " + _state.LandmarkCount);
+            report.AppendLine("Settings: units=" + (_settings.unitsKm ? "km" : "mi") +
+                              " · text=" + _settings.textSize.ToString("0", CultureInfo.InvariantCulture) +
+                              " · arrow=" + _settings.arrowSize.ToString("0.0", CultureInfo.InvariantCulture) +
+                              " · audio=" + (_settings.muteAudio ? "muted" : "on") +
+                              " · motion=" + (_settings.reduceMotion ? "reduced" : "full") +
+                              " · radius=" + _settings.searchRadiusKm.ToString("0", CultureInfo.InvariantCulture) + "km");
+            report.AppendLine();
+            report.Append(DiagnosticLog.GetReport());
+            return report.ToString();
+        }
+
+        public void ShowLandmarks(List<PoiResult> landmarks, Action<PoiResult> onSelect, string error)
+        {
+            _selectLandmark = onSelect;
+            _landmarks = landmarks ?? new List<PoiResult>();
+            _landmarksReady = true;
+            _landmarkError = error ?? string.Empty;
+            if (string.IsNullOrEmpty(_landmarkError) && _landmarks.Count == 0 && _curatedAction == null)
+            {
+                _landmarkError = "No landmarks found. Try a larger radius or retry.";
+            }
+            _state.LandmarkError = _landmarkError;
+            BuildLandmarkState();
+
+            if (_state.Screen == UiScreen.Connecting || _state.Screen == UiScreen.LandmarkPicker)
+            {
+                _state.Screen = UiScreen.LandmarkPicker;
+            }
+            else if (_state.Screen == UiScreen.Settings || _state.Screen == UiScreen.Diagnostics)
+            {
+                _autoOpenPicker = true;
+            }
+            else
+            {
+                ShowToast("Landmarks ready · open Places");
+            }
+
+            RenderNow();
+        }
+
+        public void ShowLandmarkError(string error)
+        {
+            _landmarkError = error ?? string.Empty;
+            _state.LandmarkError = _landmarkError;
+            RenderNow();
+        }
+
+        public void ShowCuratedRoute(RouteData route, Action onStart)
+        {
+            if (route == null)
+            {
+                return;
+            }
+
+            _curatedAction = onStart;
+            _curatedName = route.displayName;
+            _message = "Curated route available: " + route.displayName;
+            BuildLandmarkState();
+            ShowToast(_message);
+        }
+
+        public void ShowMessage(string message)
+        {
+            _message = message ?? string.Empty;
+            RenderNow();
+        }
+
+        public void ShowToast(string message)
+        {
+            if (!string.IsNullOrEmpty(message))
+            {
+                _view?.ShowToast(message);
+            }
+        }
+
+        public void ResetForStartupRetry()
+        {
+            _state.Screen = UiScreen.Connecting;
+            _state.Failure = string.Empty;
+            _state.StartupFailed = false;
+            _landmarksReady = false;
+            _autoOpenPicker = false;
+            _curatedAction = null;
+            _curatedName = null;
+            _landmarks = new List<PoiResult>();
+            _message = string.Empty;
+            _landmarkError = string.Empty;
+            _startupStart = Time.realtimeSinceStartup;
+            BuildLandmarkState();
+            RenderNow();
+        }
+
+        public void RefreshSettingsUi()
+        {
+            RenderNow();
+        }
+
+        private void RenderNow()
+        {
+            if (_view == null)
+            {
+                return;
+            }
+
+            BuildState();
+            _view.Render(_state);
+        }
+
+        private void OnCommand(UiCommand command)
+        {
+            switch (command.Action)
+            {
+                case UiAction.OpenPlaces:
+                    _state.Screen = UiScreen.LandmarkPicker;
+                    if (!_landmarksReady && _curatedAction == null)
+                    {
+                        _landmarkError = "Waiting for location and landmark search.";
+                    }
+                    else if (_landmarks.Count == 0 && _curatedAction == null && string.IsNullOrEmpty(_landmarkError))
+                    {
+                        _landmarkError = "No landmarks found. Try a larger radius or retry.";
+                    }
+                    break;
+                case UiAction.OpenSettings:
+                    _state.Screen = UiScreen.Settings;
+                    break;
+                case UiAction.OpenDiagnostics:
+                    _state.Screen = UiScreen.Diagnostics;
+                    break;
+                case UiAction.CloseOverlay:
+                    if (_autoOpenPicker && (_landmarksReady || _curatedAction != null))
+                    {
+                        _autoOpenPicker = false;
+                        _state.Screen = UiScreen.LandmarkPicker;
+                    }
+                    else if (_state.Screen == UiScreen.Connecting && _connection.IsProcessFailed)
+                    {
+                        break;
+                    }
+                    else
+                    {
+                        _state.Screen = UiScreen.Navigation;
+                    }
+                    break;
+                case UiAction.SelectLandmark:
+                    if (command.Index < 0)
+                    {
+                        _curatedAction?.Invoke();
+                    }
+                    else if (_selectLandmark != null && command.Index < _landmarks.Count)
+                    {
+                        _selectLandmark(_landmarks[command.Index]);
+                    }
+                    _state.Screen = UiScreen.Navigation;
+                    break;
+                case UiAction.RetryLandmarks:
+                    _state.Screen = UiScreen.LandmarkPicker;
+                    RefreshLandmarksCallback?.Invoke();
+                    break;
+                case UiAction.UseTenKmRadius:
+                    _settings.searchRadiusKm = 10f;
+                    SettingsChangedCallback?.Invoke(_settings);
+                    RefreshLandmarksRadiusCallback?.Invoke(10000);
+                    break;
+                case UiAction.RetryStartup:
+                    RetryStartupCallback?.Invoke();
+                    break;
+                case UiAction.OpenAppSettings:
+                    _gps.OpenAppSettings();
+                    break;
+                case UiAction.SetMode:
+                    ApplySetting(() => _settings.mode = command.Index == 1 ? "Phone" : command.Index == 2 ? "Glasses" : "Auto");
+                    break;
+                case UiAction.ToggleUnits:
+                    ApplySetting(() => _settings.unitsKm = !_settings.unitsKm);
+                    break;
+                case UiAction.CycleTextSize:
+                    ApplySetting(() => _settings.textSize = _settings.textSize >= 30f ? 14f : _settings.textSize + 2f);
+                    break;
+                case UiAction.ToggleMute:
+                    ApplySetting(() => _settings.muteAudio = !_settings.muteAudio);
+                    _tts.SetMuted(_settings.muteAudio);
+                    break;
+                case UiAction.TestVoice:
+                    _tts.TestVoice();
+                    break;
+                case UiAction.CycleRadius:
+                    _settings.searchRadiusKm = _settings.searchRadiusKm <= 1f
+                        ? 3f
+                        : _settings.searchRadiusKm <= 3f ? 5f : _settings.searchRadiusKm <= 5f ? 10f : 1f;
+                    SettingsChangedCallback?.Invoke(_settings);
+                    RefreshLandmarksRadiusCallback?.Invoke(Mathf.RoundToInt(_settings.searchRadiusKm * 1000f));
+                    break;
+                case UiAction.ToggleMotion:
+                    ApplySetting(() => _settings.reduceMotion = !_settings.reduceMotion);
+                    break;
+                case UiAction.CycleArrowSize:
+                    ApplySetting(() => _settings.arrowSize = _settings.arrowSize <= 0.9f
+                        ? 1f
+                        : _settings.arrowSize < 1.2f ? 1.4f : 0.8f);
+                    break;
+                case UiAction.Redetect:
+                    RedetectCallback?.Invoke();
+                    break;
+                case UiAction.CalibrateNorth:
+                    ShowToast(_gps.CalibrateNorth() ? "North calibrated" : "Compass calibration unavailable");
+                    break;
+                case UiAction.CopyReport:
+                    GUIUtility.systemCopyBuffer = BuildReport();
+                    ShowToast("Report copied");
+                    break;
+            }
+
+            RenderNow();
+        }
+
+        private void ApplySetting(Action change)
+        {
+            change();
+            SettingsChangedCallback?.Invoke(_settings);
+        }
+
+        public void Dispose()
+        {
+            if (_view == null)
+            {
+                return;
+            }
+
+            _view.CommandRaised -= OnCommand;
+            _view.Dispose();
+            _view = null;
+        }
+    }
+}

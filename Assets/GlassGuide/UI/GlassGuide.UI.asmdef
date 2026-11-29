@@ -1,0 +1,17 @@
+{
+    "name": "GlassGuide.UI",
+    "rootNamespace": "GlassGuide.UI",
+    "references": [
+        "UnityEngine.UI",
+        "UnityEngine.UIElementsModule",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": []
+}
