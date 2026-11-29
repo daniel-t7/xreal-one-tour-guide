@@ -270,8 +270,11 @@ namespace GlassGuide
 
             if (_gps.IsRunning)
             {
+                string provider = _gps.Provider;
+                bool namedProvider = !string.IsNullOrWhiteSpace(provider) &&
+                                     !string.Equals(provider, "None", StringComparison.OrdinalIgnoreCase);
                 state.state = StepStateEnum.Done;
-                state.detail = _gps.Provider;
+                state.detail = namedProvider ? "On · " + provider : "On";
             }
         }
 
@@ -339,10 +342,14 @@ namespace GlassGuide
                 return;
             }
 
-            if (_gps.HasFix && state.elapsedSeconds > 15f)
+            // Any real fix is enough to continue. Do not hold the picker for
+            // sub-50 m refinement; MonitorLandmarks refreshes when it arrives.
+            if (_gps.HasFix && state.elapsedSeconds > 2f)
             {
                 state.state = StepStateEnum.Done;
-                state.detail = "Approximate only (" + _gps.QualityString + "); geofence disabled";
+                state.detail = "Using " + _gps.QualityString + (_gps.GeofenceAllowed
+                    ? string.Empty
+                    : "; geofence disabled");
                 return;
             }
 

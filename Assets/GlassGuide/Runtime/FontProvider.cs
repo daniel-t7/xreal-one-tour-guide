@@ -4,25 +4,21 @@ using UnityEngine;
 namespace GlassGuide
 {
     /// <summary>
-    /// Provides the TMP_FontAsset used for all UI text.
+    /// Supplies the single TMP font asset used by every UI label.
     /// <para>
-    /// A bundled .ttf font that supports Latin and Cyrillic must be placed at
-    /// Assets/GlassGuide/Fonts/ (e.g. NotoSans-Regular.ttf).  Import it into Unity,
-    /// enable "Include Font Data", then the font will be available at
-    /// Resources/GlassGuideFont.json (created by TMP) or referenced via
-    /// Resources.Load<TMP_FontAsset>("GlassGuideFont").  If the font is missing,
-    /// the default TMP fallback font is returned so the app does not silently
-    /// break on devices.
+    /// A project-specific font can override the default by placing a
+    /// TMP_FontAsset named <c>GlassGuideFont</c> in a Resources folder. Otherwise
+    /// this uses the bundled Liberation Sans SDF asset, which has full Latin
+    /// coverage. Type sizes, weights and line spacing come from UiTheme roles.
     /// </para>
     /// </summary>
     public static class FontProvider
     {
-        private static TMP_FontAsset _font;
+        private const string CustomFontResourceName = "GlassGuideFont";
+        private const string LatinFontResourceName = "Fonts & Materials/LiberationSans SDF";
+        private const string LatinFallbackResourceName = "Fonts & Materials/LiberationSans SDF - Fallback";
 
-        // The JSON file that TMP generates when a .ttf is imported with "Include Font Data".
-        // Unity puts it under Assets/Resources/ automatically if the .ttf is in a Resources folder,
-        // or we can StreamingAssets/Resources fallback below.
-        private const string FontResourceName = "GlassGuideFont";
+        private static TMP_FontAsset _font;
 
         public static TMP_FontAsset GetFont()
         {
@@ -31,53 +27,43 @@ namespace GlassGuide
                 return _font;
             }
 
-            // Try loading from Resources folder first (populated by TMP import).
-            _font = Resources.Load<TMP_FontAsset>(FontResourceName);
+            _font = Resources.Load<TMP_FontAsset>(CustomFontResourceName);
             if (_font != null)
             {
-                Debug.Log("[GlassGuide] Using bundled TMP_FontAsset from Resources: " + _font.name);
+                Debug.Log("[GlassGuide] Using custom bundled TMP font: " + _font.name);
                 return _font;
             }
 
-            // If not found in Resources, try StreamingAssets fallback (editor only check).
-            // In a build, StreamingAssets is not searchable by name via Resources.Load,
-            // so we fall back to the default TMP font below.
-#if UNITY_EDITOR
-            // Editor fallback: try to locate the .ttf and ask TMP to generate the asset.
-            // End-user builds should have the asset pre-generated.
-            Debug.LogWarning("[GlassGuide] TMP_FontAsset not found in Resources. " +
-                "Ensure a .ttf with Latin+Cyrillic support is at Assets/GlassGuide/Fonts/ " +
-                "and imported with 'Include Font Data' enabled, then TMP will generate " +
-                "Assets/Resources/GlassGuideFont.json automatically.");
-#endif
-
-            // Fall back to the default Unity TMP font that ships with the package.
-            // This has limited glyph coverage (no Cyrillic), but the app remains functional.
-            _font = (TMP_FontAsset)Resources.Load("Arial");
+            _font = Resources.Load<TMP_FontAsset>(LatinFontResourceName);
             if (_font != null)
             {
-                Debug.Log("[GlassGuide] Falling back to default TMP font (Arial). " +
-                    "Bulgarian text may not render correctly; add a Noto Sans or Roboto .ttf for full support.");
-            }
-            else
-            {
-                Debug.LogError("[GlassGuide] No fallback TMP font found. UI text will be missing.");
+                Debug.Log("[GlassGuide] Using bundled Latin TMP font: " + _font.name);
+                return _font;
             }
 
-            return _font;
+            _font = Resources.Load<TMP_FontAsset>(LatinFallbackResourceName);
+            if (_font != null)
+            {
+                Debug.Log("[GlassGuide] Using bundled Latin fallback TMP font: " + _font.name);
+                return _font;
+            }
+
+#if UNITY_EDITOR
+            Debug.LogWarning("[GlassGuide] No GlassGuideFont or LiberationSans SDF asset was found. " +
+                             "UI text will be missing until a TMP font asset is placed in Resources.");
+#endif
+            return null;
         }
 
         /// <summary>
-        /// Call this once at startup (e.g. from Bootstrap.Awake or a dedicated init coroutine)
-        /// to ensure the font asset is loaded and cached.  If the bundled font is missing,
-        /// this method can prompt the user or log a clear error.
+        /// Call this once at startup to cache the font asset and surface a clear
+        /// error if neither the custom nor the bundled Latin font is available.
         /// </summary>
         public static void EnsureFontLoaded()
         {
-            TMP_FontAsset f = GetFont();
-            if (f == null)
+            if (GetFont() == null)
             {
-                Debug.LogError("[GlassGuide] FontProvider.GetFont() returned null despite fallback logic.");
+                Debug.LogError("[GlassGuide] FontProvider.GetFont() returned null. UI text will be missing.");
             }
         }
     }

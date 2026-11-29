@@ -5,18 +5,15 @@ using UnityEngine.UI;
 namespace GlassGuide
 {
     /// <summary>
-    /// User-centered minimap. The map content rotates with the calibrated heading,
-    /// so the user marker always points up.
+    /// User-centred minimap. The content rotates with the calibrated heading so
+    /// the user marker always points up. Styling comes from UiTheme.
     /// </summary>
     public sealed class MiniMap : MonoBehaviour
     {
-        private static readonly Color TargetColor = new Color(1f, 0.66f, 0.18f, 1f);
-        private static readonly Color FutureColor = new Color(0.30f, 0.76f, 0.95f, 1f);
-        private static readonly Color VisitedColor = new Color(0.42f, 0.48f, 0.54f, 0.75f);
-
         private GpsService _gps;
         private GuideController _guide;
         private RouteData _route;
+        private UiCard _card;
         private RectTransform _content;
         private RectTransform _northLabel;
         private Image[] _dots;
@@ -24,7 +21,8 @@ namespace GlassGuide
         private TextMeshProUGUI _statusText;
         private float _scale;
         private float _maxRadius;
-        private bool _lastNoFix;
+        private bool _lastNoFix = true;
+        private bool _visible = true;
 
         public static MiniMap Create(
             Transform parent,
@@ -33,162 +31,145 @@ namespace GlassGuide
             RouteData route,
             float mapRadiusMeters)
         {
-            GameObject root = new GameObject("MiniMap", typeof(RectTransform));
-            root.transform.SetParent(parent, false);
+            UiCard card = UiFactory.CreateCard(
+                parent,
+                "Mini Map",
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-UiTheme.Space(2f), -UiTheme.Layout.MapTopOffset),
+                Vector2.one * UiTheme.Layout.MapSize,
+                UiTint.MapBackground,
+                UiTint.CardBorder);
 
-            RectTransform rootRect = root.GetComponent<RectTransform>();
-            UiFactory.SetRect(
-                rootRect,
-                new Vector2(1f, 1f),
-                new Vector2(1f, 1f),
-                new Vector2(1f, 1f),
-                new Vector2(-24f, -24f),
-                new Vector2(286f, 286f));
-
-            MiniMap map = root.AddComponent<MiniMap>();
+            MiniMap map = card.Root.gameObject.AddComponent<MiniMap>();
             map._gps = gps;
             map._guide = guide;
-            map._route = route;
-            map._maxRadius = 118f;
+            map._card = card;
+            map._maxRadius = UiTheme.Layout.MapSize * UiTheme.Layout.MapRadiusFactor;
             map._scale = map._maxRadius / Mathf.Max(20f, mapRadiusMeters);
 
-            Image background = UiFactory.CreatePanel(
-                root.transform,
-                "Background",
-                Vector2.zero,
-                Vector2.one,
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                Vector2.zero,
-                new Color(0.02f, 0.04f, 0.06f, 0.82f));
-            background.rectTransform.offsetMin = Vector2.zero;
-            background.rectTransform.offsetMax = Vector2.zero;
-
-            Image inner = UiFactory.CreatePanel(
-                root.transform,
-                "Inner",
-                Vector2.zero,
-                Vector2.one,
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(-18f, -18f),
-                new Color(0.04f, 0.07f, 0.10f, 0.72f));
-            inner.rectTransform.offsetMin = new Vector2(9f, 9f);
-            inner.rectTransform.offsetMax = new Vector2(-9f, -9f);
-
             GameObject clipObject = new GameObject(
-                "Map Clip",
-                typeof(RectTransform),
-                typeof(RectMask2D));
-            clipObject.transform.SetParent(root.transform, false);
-            RectTransform clipRect = clipObject.GetComponent<RectTransform>();
-            clipRect.anchorMin = Vector2.zero;
-            clipRect.anchorMax = Vector2.one;
-            clipRect.offsetMin = new Vector2(9f, 9f);
-            clipRect.offsetMax = new Vector2(-9f, -9f);
+                "Map Clip", typeof(RectTransform), typeof(RectMask2D));
+            clipObject.transform.SetParent(card.Content, false);
+            UiFactory.Stretch(clipObject.GetComponent<RectTransform>(), UiTheme.Space(0.5f));
 
             GameObject contentObject = new GameObject("Map Content", typeof(RectTransform));
             contentObject.transform.SetParent(clipObject.transform, false);
             map._content = contentObject.GetComponent<RectTransform>();
-            UiFactory.SetRect(
-                map._content,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(236f, 236f));
+            UiFactory.SetRect(map._content,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(map._maxRadius * 2f, map._maxRadius * 2f));
 
-            map._northLabel = CreateNorthLabel(map._content);
-
-            map._targetRing = UiFactory.CreateCircle(
-                map._content,
-                "Target Ring",
-                34f,
-                new Color(1f, 0.66f, 0.18f, 0.35f));
-            map._targetRing.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
-            map._targetRing.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            map._targetRing.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-
-            map._dots = new Image[route != null ? route.Count : 0];
-            for (int i = 0; i < map._dots.Length; i++)
-            {
-                Image dot = UiFactory.CreateCircle(
-                    map._content,
-                    "Waypoint " + i,
-                    14f,
-                    FutureColor);
-                dot.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
-                dot.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                dot.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-                map._dots[i] = dot;
-            }
-
-            Image user = UiFactory.CreateCircle(
-                root.transform,
-                "User",
-                20f,
-                new Color(1f, 1f, 1f, 0.95f));
-            UiFactory.SetRect(
-                user.rectTransform,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(20f, 20f));
-
-            Image userCenter = UiFactory.CreateCircle(
-                root.transform,
-                "User Center",
-                8f,
-                new Color(0.04f, 0.07f, 0.10f, 1f));
-            UiFactory.SetRect(
-                userCenter.rectTransform,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(8f, 8f));
-
-            map._statusText = UiFactory.CreateText(
-                root.transform,
-                "Status",
-                "GPS...",
-                22f,
-                new Color(0.75f, 0.85f, 0.92f, 1f),
+            TextMeshProUGUI north = UiFactory.CreateLabel(
+                map._content, "North", "N", UiTypeRole.Badge, UiTint.TextPrimary,
                 TextAlignmentOptions.Center);
-            UiFactory.SetRect(
-                map._statusText.rectTransform,
-                Vector2.zero,
-                Vector2.one,
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(-20f, -20f));
+            UiFactory.SetRect(north.rectTransform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, map._maxRadius - UiTheme.Space(2f)), Vector2.one * UiTheme.Space(4f));
+            map._northLabel = north.rectTransform;
 
+            Image ring = UiFactory.CreatePanel(
+                map._content, "Target Ring",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.one * UiTheme.Layout.TargetRingSize, UiTheme.Tint(UiTint.Warning));
+            ring.sprite = UiFactory.GetCircleSprite();
+            ring.type = Image.Type.Simple;
+            map._targetRing = ring;
+
+            Image user = UiFactory.CreatePanel(
+                card.Root.transform, "User",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.one * UiTheme.Layout.UserDotSize, UiTheme.Tint(UiTint.TextPrimary));
+            user.sprite = UiFactory.GetCircleSprite();
+            user.type = Image.Type.Simple;
+
+            Image userCenter = UiFactory.CreatePanel(
+                card.Root.transform, "User Center",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.one * UiTheme.Layout.UserCenterDotSize, UiTheme.Tint(UiTint.MapBackground));
+            userCenter.sprite = UiFactory.GetCircleSprite();
+            userCenter.type = Image.Type.Simple;
+
+            GameObject statusRoot = new GameObject("Status", typeof(RectTransform));
+            statusRoot.transform.SetParent(card.Root.transform, false);
+            UiFactory.SetRect(statusRoot.GetComponent<RectTransform>(),
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, UiTheme.Space(1f)), new Vector2(0f, UiTheme.Layout.ChipHeight));
+            UiChip chip = UiFactory.CreateChip(statusRoot.transform, "Chip", "Waiting for location", UiTint.Warning, UiTypeRole.Caption);
+            UiFactory.Stretch(chip.Root);
+            map._statusText = chip.Label;
+
+            map.SetRoute(route, mapRadiusMeters);
             return map;
         }
 
-        private static RectTransform CreateNorthLabel(RectTransform content)
+        public void SetRoute(RouteData route, float mapRadiusMeters)
         {
-            TextMeshProUGUI north = UiFactory.CreateText(
-                content,
-                "North",
-                "N",
-                20f,
-                new Color(0.92f, 0.96f, 1f, 0.95f),
-                TextAlignmentOptions.Center);
-            UiFactory.SetRect(
-                north.rectTransform,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 112f),
-                new Vector2(28f, 28f));
-            return north.rectTransform;
+            _route = route;
+            _scale = _maxRadius / Mathf.Max(20f, mapRadiusMeters);
+
+            if (_dots != null)
+            {
+                for (int i = 0; i < _dots.Length; i++)
+                {
+                    if (_dots[i] != null)
+                    {
+                        Destroy(_dots[i].gameObject);
+                    }
+                }
+            }
+
+            int count = route != null ? route.Count : 0;
+            _dots = new Image[count];
+            for (int i = 0; i < count; i++)
+            {
+                Image dot = UiFactory.CreatePanel(
+                    _content, "Waypoint " + i,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, Vector2.one * UiTheme.Layout.WaypointDotSize, UiTheme.Tint(UiTint.Accent));
+                dot.sprite = UiFactory.GetCircleSprite();
+                dot.type = Image.Type.Simple;
+                _dots[i] = dot;
+            }
+
+            _targetRing.gameObject.SetActive(false);
+        }
+
+        public void SetVisible(bool visible)
+        {
+            _visible = visible;
+            if (_card.Root != null && _card.Root.gameObject.activeSelf != visible)
+            {
+                _card.Root.gameObject.SetActive(visible);
+            }
+        }
+
+        public void ApplyMode()
+        {
+            if (_card.Root == null)
+            {
+                return;
+            }
+
+            bool shouldShow = !UiTheme.IsGlasses && _visible;
+            if (_card.Root.gameObject.activeSelf != shouldShow)
+            {
+                _card.Root.gameObject.SetActive(shouldShow);
+            }
+
+            UiFactory.SetRect(_card.Root,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-UiTheme.Space(2f), -UiTheme.Layout.MapTopOffset),
+                Vector2.one * UiTheme.Layout.MapSize);
         }
 
         private void Update()
         {
-            if (_gps == null || !_gps.HasFix || _route == null)
+            if (!_visible || UiTheme.IsGlasses)
+            {
+                return;
+            }
+
+            if (_gps == null || !_gps.HasFix || _route == null || _dots == null || _dots.Length == 0)
             {
                 SetNoFix(true);
                 return;
@@ -197,8 +178,18 @@ namespace GlassGuide
             SetNoFix(false);
 
             float heading = _gps.HasHeading ? _gps.TrueHeading : 0f;
-            _content.localRotation = Quaternion.Euler(0f, 0f, heading);
-            _northLabel.localRotation = Quaternion.Euler(0f, 0f, -heading);
+            if (!UiTheme.ReduceMotion)
+            {
+                float damping = 1f - Mathf.Exp(-UiTheme.ArrowDamping * Time.unscaledDeltaTime);
+                _content.localRotation = Quaternion.Slerp(
+                    _content.localRotation, Quaternion.Euler(0f, 0f, heading), damping);
+            }
+            else
+            {
+                _content.localRotation = Quaternion.Euler(0f, 0f, heading);
+            }
+
+            _northLabel.localRotation = Quaternion.Euler(0f, 0f, -_content.localRotation.eulerAngles.z);
 
             int targetIndex = _guide != null ? _guide.CurrentIndex : -1;
             bool navigating = _guide != null && _guide.State == GuideState.Navigating;
@@ -214,13 +205,8 @@ namespace GlassGuide
                 }
 
                 dot.gameObject.SetActive(true);
-
                 GeoMath.EastNorth offset = GeoMath.OffsetMeters(
-                    _gps.Latitude,
-                    _gps.Longitude,
-                    waypoint.latitude,
-                    waypoint.longitude);
-
+                    _gps.Latitude, _gps.Longitude, waypoint.latitude, waypoint.longitude);
                 Vector2 position = new Vector2((float)offset.East, (float)offset.North) * _scale;
                 float magnitude = position.magnitude;
                 if (magnitude > _maxRadius)
@@ -232,10 +218,11 @@ namespace GlassGuide
 
                 bool isTarget = navigating && i == targetIndex;
                 bool isVisited = _guide != null && _guide.WasVisited(waypoint.id);
-
-                dot.color = isTarget ? TargetColor : isVisited ? VisitedColor : FutureColor;
-                float size = isTarget ? 22f : 14f;
-                dot.rectTransform.sizeDelta = new Vector2(size, size);
+                dot.color = UiTheme.Tint(isTarget
+                    ? UiTint.Warning
+                    : isVisited ? UiTint.TextMeta : UiTint.Accent);
+                float size = isTarget ? UiTheme.Layout.TargetDotSize : UiTheme.Layout.WaypointDotSize;
+                dot.rectTransform.sizeDelta = Vector2.one * size;
 
                 if (isTarget)
                 {
@@ -255,10 +242,18 @@ namespace GlassGuide
             }
 
             _lastNoFix = noFix;
-            _statusText.gameObject.SetActive(noFix);
-            if (noFix)
+            if (_statusText != null)
             {
-                _targetRing.gameObject.SetActive(false);
+                _statusText.SetText(noFix ? "Waiting for location" : "Route active");
+            }
+
+            _targetRing.gameObject.SetActive(!noFix && _targetRing.gameObject.activeSelf);
+            for (int i = 0; i < _dots.Length; i++)
+            {
+                if (_dots[i] != null)
+                {
+                    _dots[i].gameObject.SetActive(!noFix);
+                }
             }
         }
     }

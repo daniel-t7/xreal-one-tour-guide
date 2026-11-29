@@ -6,14 +6,16 @@ for direct Gradle output under `Library/Bee`.
 
 ## Current verified APK
 
-- File: `Builds/GlassGuide_v0-1-5_20261129_1430.apk`
-- Size: `160215802` bytes (`152.8 MB`)
-- SHA256: `126AE1F3FB4CC2C5A12A4D458F1005861CFCF6D911901E16715A78052B3EEBCA`
-- Fingerprint: `v0.1.5 · 3874BF63 · 2026-11-29T14:30:55Z`
+- File: `Builds/GlassGuide_v0-1-10_20261129_1544.apk`
+- Size: `160247426` bytes (`152.8 MB`)
+- SHA256: `3390E32D23619A76B3734FDCA11F030BA87A17A946CC99E0CB6B31665753EB77`
+- Fingerprint: `v0.1.10 · 9D73F868 · 2026-11-29T15:44:31Z`
 - `Assets/GlassGuide/Runtime/BuildInfo.cs` contains the same fingerprint.
 - APK contains `assets/route.json` with `routeId = "none"` and `waypoints: []`.
-- This build also contains the startup step-7 deadlock fix. The earlier
-  `v0.1.4` APK was superseded and deleted by the build script.
+- This build contains the UI layout fixes: startup overlay releases the HUD after
+  the location stage, the bottom stack no longer overlaps the hero, the minimap
+  sits below the compass card, an arrival card exists on phones, and diagnostics
+  caches its report. Earlier APKs were superseded and deleted by the build script.
 
 ## Proof of origin
 
@@ -26,7 +28,7 @@ Unity.exe -batchmode -quit -nographics -buildTarget Android \
   -logFile <temp log>
 ```
 
-Real log: `C:\Users\danie\AppData\Local\Temp\opencode\glassguide-build-4.log`
+Real log: `C:\Users\danie\AppData\Local\Temp\opencode\glassguide-layout-fix-2.log`
 
 Evidence in that log:
 

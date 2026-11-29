@@ -1,53 +1,111 @@
-# FINAL REPORT — Unity APK verified
+# FINAL REPORT — UI regressions fixed and verified Unity APK
 
-Status: a real Unity `BuildPipeline.BuildPlayer` build succeeded in batchmode.
-Phone/glasses runtime behavior was **not** tested here.
+Status: the reported UI regressions are fixed and a real Unity `BuildPipeline.BuildPlayer` Android build succeeded in batchmode. Visual appearance and on-device behavior were **not** verified by the assistant.
 
-## Build evidence
+## Verified build
 
-- Unity: `6000.6.11f1`, batchmode, Android target, Editor closed.
+- Unity: `6000.6.11f1`, batchmode, `-quit -nographics`, Android target, Editor closed.
 - Entry method: `GlassGuide.Editor.BuildScript.BuildAPKFromCommandLine`.
-- Log: `C:\Users\danie\AppData\Local\Temp\opencode\glassguide-build-4.log`.
-- Key lines:
-  - `[BuildScript] Unity BuildPipeline starting. Fingerprint: v0.1.5 · 3874BF63 · 2026-11-29T14:30:55Z`
+- Log: `C:\Users\danie\AppData\Local\Temp\opencode\glassguide-layout-fix-2.log`.
+- Unity process exit code: `0`.
+- Key log lines:
+  - `[BuildScript] Unity BuildPipeline starting. Fingerprint: v0.1.10 · 9D73F868 · 2026-11-29T15:44:31Z`
   - `DisplayProgressNotification: Build Successful`
   - `Build Finished, Result: Success.`
-  - `[BuildScript] VERIFIED Unity APK: ...\Builds\GlassGuide_v0-1-5_20261129_1430.apk (152.8 MB)`
-  - `[BuildScript] Install this file only: v0.1.5 · 3874BF63 · 2026-11-29T14:30:55Z`
-- Unity process exit code: `0`.
+  - `[BuildScript] VERIFIED Unity APK: ...\Builds\GlassGuide_v0-1-10_20261129_1544.apk (152.8 MB)`
+  - `[BuildScript] Install this file only: v0.1.10 · 9D73F868 · 2026-11-29T15:44:31Z`
+- No `error CS` or compilation failure in the final log.
 
 ## APK
 
-- Path: `Builds/GlassGuide_v0-1-5_20261129_1430.apk`
-- Size: `160215802` bytes
-- SHA256: `126AE1F3FB4CC2C5A12A4D458F1005861CFCF6D911901E16715A78052B3EEBCA`
+- Path: `Builds/GlassGuide_v0-1-10_20261129_1544.apk`
+- Size: `160247426` bytes
+- SHA256: `3390E32D23619A76B3734FDCA11F030BA87A17A946CC99E0CB6B31665753EB77`
 - `Assets/GlassGuide/Runtime/BuildInfo.cs` matches the build fingerprint:
-  `v0.1.5 · 3874BF63 · 2026-11-29T14:30:55Z`.
-- APK contains the current `assets/route.json`: `routeId = "none"` and an empty waypoint list. No curated destination is invented.
-- Exactly one APK is present in `Builds/`. The previous `v0.1.4` file was deleted by the build script.
+  `v0.1.10 · 9D73F868 · 2026-11-29T15:44:31Z`.
+- Only this APK is present in `Builds/`; older outputs were removed by the build script.
+- `route.json` handling was not changed: optional curated content only, empty/placeholder content is ignored, and no destination is invented.
 
-## Fixes that made the build possible
+## Regressions fixed in this pass
 
-- `GuideHud.cs`: restored `ShowToast(string, float)` with fade-out; heading/offset diagnostics added.
-- `GpsService.cs`: removed invalid `Input.compass.status`; applied calibrated `_northOffset` to `TrueHeading`; removed unused `_compassHeading`; one-shot IP fallback gate.
-- `BuildScript.cs`: `NamedBuildTarget.Android` scripting backend; failed builds now restore the `UNBUILT` fingerprint and previous version values.
-- `AndroidManifestPostprocessor.cs`: fixed corrupted `nr_loader.aar` rewrite (the ZIP was written before `ZipArchive` finalized its END header).
-- Removed the stale `Assets/PluginsAndroid/FusedLocationProviderHelper.java` marker that collided with the active Android plugin.
+1. **Startup overlay no longer blocks the app.** `GuideHud.CloseConnectionOverlay()` now runs as soon as `ConnectionProcess.IsLocationStageComplete` becomes true. Wikipedia landmark loading continues in the background and shows a toast, but Settings, Diagnostics, Landmarks, Calibrate and the live HUD are immediately usable. Failure still keeps the overlay open with the "Open app settings" action. The duplicate "Open app settings" button that was created in the hidden HUD canvas was removed; only the one inside the connection card remains.
 
-## Fix after the first successful build
+2. **The live HUD is no longer left disabled.** Because the overlay previously stayed up until all startup steps finished, the whole Live canvas stayed inactive, which made the minimap and the arrival view look as if they were never created. With the overlay released after the GPS stage, `MiniMap` and the new phone arrival card are active and visible.
 
-The `v0.1.4` APK had a startup deadlock: `Bootstrap` waited for
-`ConnectionProcess.IsProcessComplete`, but step 7 (`Landmarks`) and step 8
-(`RouteReady`) are only marked after that wait. Step 7 therefore stayed
-`InProgress` indefinitely. Fixed in `v0.1.5`:
+3. **Bottom controls no longer overlap the hero.** `UiTheme.Layout` now owns a single bottom stack: hero bottom → action row → error chip → landmark info → arrival card, each separated by one 8-unit grid gap. Phone actions stay centered; glasses actions move to the lower-left, matching the glasses hero placement.
 
-- `ConnectionProcess.IsLocationStageComplete` lets startup continue after the GPS stage.
-- `ConnectionProcess.RefreshElapsedTimes()` keeps the visible step timer moving.
-- `GuideHud` calls that refresh while the connection overlay is visible.
-- `Bootstrap` now waits only for the location stage before running the landmark search and marking route ready.
+4. **Minimap no longer overlaps the compass card.** The map is placed below the north indicator using `UiTheme.Layout.MapTopOffset`.
 
-## Not verified
+5. **Arrival panel restored.** A compact phone-only card shows the reached waypoint and a "narration started" line when `GuideController.State` becomes `AtLandmark`. It is text-keyed so it only rebuilds on an actual arrival change. Glasses mode continues to use the world-space `InfoPanel`.
 
-- No device install, phone location/compass test, or XREAL glasses test was performed.
-- No adb/logcat was used.
+6. **Diagnostics no longer rebuilds every frame.** The report refresh uses `UiTheme.DurationDiagnosticsRefresh`, is gated to the open panel, and identical reports skip `SetText` entirely.
+
+7. **Simulator/Game view fitting.** Every canvas scaler now matches the shorter screen axis instead of a fixed 0.5 blend, so the bottom stack is not clipped at unusual simulator aspect ratios.
+
+8. **Shared styling consolidated.** Hero anchors/offsets, action spacing, card positions, map top offset, pulse scale and the remaining minimap/arrow sizes now live in `UiTheme.Layout` / `UiTheme` constants.
+
+Design documentation: `docs/UI_DESIGN.md`.
+
+## Files changed
+
+New UI system:
+
+- `Assets/GlassGuide/Runtime/UiTheme.cs` and `UiTheme.cs.meta`
+- `Assets/GlassGuide/Runtime/UiIconGraphic.cs` and `UiIconGraphic.cs.meta`
+- `Assets/GlassGuide/Runtime/UiSpinnerGraphic.cs` and `UiSpinnerGraphic.cs.meta`
+- `docs/UI_DESIGN.md`
+
+Refactored / extended:
+
+- `Assets/GlassGuide/Runtime/UiFactory.cs`
+- `Assets/GlassGuide/Runtime/GuideHud.cs`
+- `Assets/GlassGuide/Runtime/ArrowNavigator.cs`
+- `Assets/GlassGuide/Runtime/MiniMap.cs`
+- `Assets/GlassGuide/Runtime/InfoPanel.cs`
+- `Assets/GlassGuide/Runtime/AppSettings.cs`
+- `Assets/GlassGuide/Runtime/Bootstrap.cs`
+- `Assets/GlassGuide/Runtime/FontProvider.cs`
+
+Also present in the uncommitted tree from earlier functional work:
+
+- `Assets/GlassGuide/Runtime/PoiService.cs`
+- `Assets/GlassGuide/Runtime/BuildInfo.cs` (generated by the build)
+- `ProjectSettings/ProjectSettings.asset`
+- `APK_VERIFICATION.md`, `FINAL_REPORT.md`, `Implementation_Summary.md`, `docs/DIAGNOSIS.md`
+- `Assets/PluginsAndroid.meta` is untracked and was not hand-edited.
+
+No `.meta` file was manually edited. Unity generated the `.meta` files for new scripts. Nothing was committed or pushed in this round; the pushed commit remains `8dd9f40`.
+
+## What to check by eye
+
+In Unity Game view / phone simulator:
+
+- Start the app and confirm the connecting overlay disappears once the location fix is ready, even if the landmark list is still loading.
+- While landmarks load, tap Settings and Diagnostics; they must open immediately.
+- Confirm the four bottom buttons sit above the hero with visible gaps, not on top of it.
+- Confirm the minimap sits below the compass card, not over it.
+- In portrait and landscape, confirm no UI is clipped by the simulator frame and safe-area insets.
+- Trigger navigation to a landmark and confirm the phone arrival card appears when the waypoint is reached.
+- Check long landmark extracts wrapping/truncating, selected chip colours, reduce-motion behavior and toast placement with notches.
+- In glasses mode, confirm the hero/actions are lower-left, the minimap/compass/arrival card are hidden, the world-space card faces the user, and there is no bright fill or centre clutter.
+
+On device:
+
+- Install only `Builds/GlassGuide_v0-1-10_20261129_1544.apk` and confirm the in-app fingerprint matches `v0.1.10 · 9D73F868 · 2026-11-29T15:44:31Z`.
+- Check live GPS/compass, TTS, landmark refresh after movement and settings persistence.
+
+## Uncertainties / not verified
+
+- No device install, adb/logcat, live GPS/compass run or XREAL glasses session was performed here.
+- Visual quality and touch comfort cannot be confirmed by the assistant; the checks above are for the user to perform.
+- The font path is selected in code, but batchmode does not instantiate the HUD, so no runtime font log was captured.
+- Imported TMP sample assets and `.meta` files were not hand-edited; Unity may re-serialize them on future builds.
 - Deprecation warnings in XREAL sample scripts remain; they did not block this build.
+
+## Next visual improvements
+
+1. Verify and tune the bottom stack on a real notched phone in both orientations.
+2. Add a real custom bold font asset instead of synthesized bold from Liberation Sans SDF.
+3. Give the code-drawn icons a more distinctive bespoke set.
+4. Add a glasses calibration/reticle example before the first navigation run.
+5. Consider subtle phone-mode elevation/shadow if it stays readable at the reference resolution.

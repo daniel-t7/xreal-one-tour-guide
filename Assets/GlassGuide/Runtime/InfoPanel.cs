@@ -5,11 +5,14 @@ using UnityEngine.UI;
 namespace GlassGuide
 {
     /// <summary>
-    /// World-space information panel that follows the head at a comfortable distance.
+    /// Sparse world-space landmark card for optical see-through glasses.
+    /// Phone mode uses the screen HUD instead; black is transparent on
+    /// glasses, so this card uses a bright outline and no filled area.
     /// </summary>
     public sealed class InfoPanel : MonoBehaviour
     {
         private Camera _camera;
+        private UiCard _card;
         private TextMeshProUGUI _title;
         private TextMeshProUGUI _body;
         private float _distance;
@@ -25,7 +28,7 @@ namespace GlassGuide
             gameObject.transform.SetParent(parent, false);
 
             RectTransform rect = gameObject.GetComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(900f, 520f);
+            rect.sizeDelta = new Vector2(900f, 460f);
             rect.localScale = Vector3.one * 0.0012f;
 
             Canvas canvas = gameObject.GetComponent<Canvas>();
@@ -38,77 +41,47 @@ namespace GlassGuide
             panel._distance = settings != null ? settings.panelDistanceMeters : 1.4f;
             panel._lateral = settings != null ? settings.panelLateralMeters : 0.35f;
 
-            Image background = UiFactory.CreatePanel(
+            UiCard card = UiFactory.CreateCard(
                 gameObject.transform,
-                "Background",
+                "Landmark Card",
                 Vector2.zero,
                 Vector2.one,
                 new Vector2(0.5f, 0.5f),
                 Vector2.zero,
                 Vector2.zero,
-                new Color(0.025f, 0.035f, 0.055f, 0.90f));
-            background.rectTransform.offsetMin = Vector2.zero;
-            background.rectTransform.offsetMax = Vector2.zero;
+                UiTint.CardFill,
+                UiTint.CardBorder);
+            panel._card = card;
 
-            Image accent = UiFactory.CreatePanel(
-                gameObject.transform,
-                "Accent",
-                new Vector2(0f, 0f),
-                new Vector2(0f, 1f),
-                new Vector2(0f, 0.5f),
-                Vector2.zero,
-                new Vector2(10f, 0f),
-                new Color(0.12f, 0.72f, 0.92f, 1f));
-            accent.rectTransform.offsetMin = Vector2.zero;
-            accent.rectTransform.offsetMax = new Vector2(10f, 0f);
+            UiIconGraphic pin = UiFactory.CreateIcon(
+                card.Content, "Pin", UiIcon.Pin, UiTheme.Measure(UiMeasure.IconLarge), UiTint.Accent);
+            UiFactory.SetRect(pin.rectTransform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                Vector2.zero, Vector2.one * UiTheme.Measure(UiMeasure.IconLarge));
 
-            panel._title = UiFactory.CreateText(
-                gameObject.transform,
-                "Title",
-                string.Empty,
-                44f,
-                Color.white,
-                TextAlignmentOptions.TopLeft);
-            UiFactory.SetRect(
-                panel._title.rectTransform,
-                new Vector2(0f, 1f),
-                new Vector2(1f, 1f),
-                new Vector2(0f, 1f),
-                new Vector2(36f, -28f),
-                new Vector2(-72f, 76f));
+            panel._title = UiFactory.CreateLabel(
+                card.Content, "Title", string.Empty,
+                UiTypeRole.Title, UiTint.TextPrimary, TextAlignmentOptions.TopLeft);
+            UiFactory.SetRect(panel._title.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+                new Vector2(UiTheme.Space(9f), -UiTheme.Space(1f)),
+                new Vector2(-UiTheme.Space(9f), UiTheme.Space(8f)));
 
-            panel._body = UiFactory.CreateText(
-                gameObject.transform,
-                "Body",
-                string.Empty,
-                34f,
-                new Color(0.90f, 0.94f, 0.98f, 1f),
-                TextAlignmentOptions.TopLeft,
-                true,
-                22f,
-                38f);
-            UiFactory.SetRect(
-                panel._body.rectTransform,
-                new Vector2(0f, 0f),
-                new Vector2(1f, 1f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -20f),
-                new Vector2(-72f, -200f));
+            panel._body = UiFactory.CreateLabel(
+                card.Content, "Body", string.Empty,
+                UiTypeRole.Body, UiTint.TextSecondary, TextAlignmentOptions.TopLeft, true);
+            panel._body.rectTransform.anchorMin = Vector2.zero;
+            panel._body.rectTransform.anchorMax = Vector2.one;
+            panel._body.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            panel._body.rectTransform.offsetMin = new Vector2(UiTheme.Space(1f), UiTheme.Space(6f));
+            panel._body.rectTransform.offsetMax = new Vector2(-UiTheme.Space(1f), -UiTheme.Space(12f));
 
-            TextMeshProUGUI footer = UiFactory.CreateText(
-                gameObject.transform,
-                "Footer",
-                "Next / Space to continue",
-                22f,
-                new Color(0.55f, 0.68f, 0.78f, 1f),
-                TextAlignmentOptions.BottomLeft);
-            UiFactory.SetRect(
-                footer.rectTransform,
-                new Vector2(0f, 0f),
-                new Vector2(1f, 0f),
-                new Vector2(0f, 0f),
-                new Vector2(36f, 24f),
-                new Vector2(-72f, 34f));
+            TextMeshProUGUI footer = UiFactory.CreateLabel(
+                card.Content, "Footer", "Auto-advances shortly",
+                UiTypeRole.Meta, UiTint.TextMeta, TextAlignmentOptions.BottomLeft);
+            UiFactory.SetRect(footer.rectTransform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f),
+                Vector2.zero, new Vector2(0f, UiTheme.Space(4f)));
 
             gameObject.SetActive(false);
             return panel;
@@ -116,13 +89,22 @@ namespace GlassGuide
 
         public void Show(Waypoint waypoint)
         {
-            if (waypoint == null)
+            // Phone keeps the screen HUD clean; only glasses use world space.
+            if (waypoint == null || !UiTheme.IsGlasses)
             {
                 return;
             }
 
-            _title.SetText(waypoint.name);
-            _body.SetText(waypoint.text);
+            if (_title != null)
+            {
+                _title.SetText(waypoint.name);
+            }
+
+            if (_body != null)
+            {
+                _body.SetText(waypoint.text);
+            }
+
             gameObject.SetActive(true);
             _visible = true;
             UpdateTransform();
@@ -166,7 +148,7 @@ namespace GlassGuide
 
             transform.SetPositionAndRotation(
                 position,
-                Quaternion.LookRotation(position - cameraPosition, Vector3.up));
+                Quaternion.LookRotation(cameraPosition - position, Vector3.up));
         }
     }
 }

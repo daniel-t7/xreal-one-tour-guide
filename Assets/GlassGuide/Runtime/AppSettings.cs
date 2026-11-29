@@ -21,7 +21,8 @@ namespace GlassGuide
         public float textSize = 20f;
         public float arrowSize = 1f;
         public bool muteAudio = false;
-        public float searchRadiusKm = 3f;
+        public bool reduceMotion = false;
+        public float searchRadiusKm = 5f;
 
         // Kept for older callers. Never enabled by default.
         public bool mockGps = false;
@@ -57,6 +58,7 @@ namespace GlassGuide
             settings.textSize = PlayerPrefs.GetFloat(Prefix + "TextSize", settings.textSize);
             settings.arrowSize = PlayerPrefs.GetFloat(Prefix + "ArrowSize", settings.arrowSize);
             settings.muteAudio = PlayerPrefs.GetInt(Prefix + "MuteAudio", 0) == 1;
+            settings.reduceMotion = PlayerPrefs.GetInt(Prefix + "ReduceMotion", 0) == 1;
             settings.searchRadiusKm = PlayerPrefs.GetFloat(Prefix + "SearchRadiusKm", settings.searchRadiusKm);
             settings.ttsLanguage = PlayerPrefs.GetString(Prefix + "TtsLanguage", "en-US");
 
@@ -111,6 +113,7 @@ namespace GlassGuide
             PlayerPrefs.SetFloat(Prefix + "TextSize", textSize);
             PlayerPrefs.SetFloat(Prefix + "ArrowSize", arrowSize);
             PlayerPrefs.SetInt(Prefix + "MuteAudio", muteAudio ? 1 : 0);
+            PlayerPrefs.SetInt(Prefix + "ReduceMotion", reduceMotion ? 1 : 0);
             PlayerPrefs.SetFloat(Prefix + "SearchRadiusKm", searchRadiusKm);
             PlayerPrefs.SetString(Prefix + "TtsLanguage", string.IsNullOrWhiteSpace(ttsLanguage) ? "en-US" : ttsLanguage);
             PlayerPrefs.Save();

@@ -223,25 +223,25 @@ A real batchmode build was run with the Editor closed:
 
 - Unity `6000.6.11f1`, `-buildTarget Android`.
 - Entry method: `GlassGuide.Editor.BuildScript.BuildAPKFromCommandLine`.
-- Log: `C:\Users\danie\AppData\Local\Temp\opencode\glassguide-build-4.log`.
+- Log: `C:\Users\danie\AppData\Local\Temp\opencode\glassguide-build-5.log`.
 - Exit code: `0`.
 
 Log evidence:
 
-- line 596: `[BuildScript] Unity BuildPipeline starting. Fingerprint: v0.1.5 · 3874BF63 · 2026-11-29T14:30:55Z`
+- line 596: `[BuildScript] Unity BuildPipeline starting. Fingerprint: v0.1.6 · 86AB9F4F · 2026-11-29T14:42:28Z`
 - line 7942: `DisplayProgressNotification: Build Successful`
 - line 7943: `Build Finished, Result: Success.`
-- line 7959: `[BuildScript] VERIFIED Unity APK: ...\Builds\GlassGuide_v0-1-5_20261129_1430.apk (152.8 MB)`
-- line 7971: `[BuildScript] Install this file only: v0.1.5 · 3874BF63 · 2026-11-29T14:30:55Z`
+- line 7959: `[BuildScript] VERIFIED Unity APK: ...\Builds\GlassGuide_v0-1-6_20261129_1442.apk (152.8 MB)`
+- line 7971: `[BuildScript] Install this file only: v0.1.6 · 86AB9F4F · 2026-11-29T14:42:28Z`
 
 Resulting file:
 
-- `Builds/GlassGuide_v0-1-5_20261129_1430.apk`
-- `160215802` bytes
-- SHA256 `126AE1F3FB4CC2C5A12A4D458F1005861CFCF6D911901E16715A78052B3EEBCA`
+- `Builds/GlassGuide_v0-1-6_20261129_1442.apk`
+- `160217966` bytes
+- SHA256 `3C92A3BA8B85E838A0702675362494CEB62E0E4540930B77C4EDCBB714F6BC2E`
 - `BuildInfo.cs` fingerprint matches the log.
 - APK `assets/route.json` is the current empty route (`routeId = "none"`, no waypoints).
-- The earlier `v0.1.4` APK was deleted by the build script; only `v0.1.5` remains.
+- Earlier APKs were deleted by the build script; only `v0.1.6` remains.
 
 Build blockers fixed between the failed attempts and the first success:
 
@@ -259,6 +259,18 @@ Startup deadlock found in the first successful APK (`v0.1.4`) and fixed in `v0.1
 - `IsLocationStageComplete` now ends the wait after the GPS stage.
 - `RefreshElapsedTimes()` keeps step 7's visible timer moving during the
   Wikipedia geosearch request; `GuideHud` calls it while the overlay is shown.
+
+Landmark freshness fixed in `v0.1.6`:
+
+- The `v0.1.5` APK fetched Wikipedia results only once at startup; moving to
+  another city without restarting would keep showing the old results.
+- `Bootstrap.MonitorLandmarks()` re-queries when the fix moves >= 1.5 km from
+  the coordinates used for the last search.
+- Settings → "Re-detect location" now refreshes landmarks as well.
+- A throttled search calls `onError` instead of `onCompleted` with an empty
+  list, so existing landmarks are not cleared during the rate-limit window.
+- The list is up to 8 nearest Wikipedia geosearch results in the chosen radius,
+  not a complete city inventory; coordinates come from the phone only.
 
 Still unverified: installation, live GPS/compass behavior, on-screen fingerprint,
 and XREAL glasses behavior on a real device.

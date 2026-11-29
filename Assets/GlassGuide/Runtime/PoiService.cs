@@ -17,7 +17,8 @@ namespace GlassGuide
             int radiusMeters,
             int limit,
             Action<List<PoiResult>> onCompleted,
-            Action<string> onError);
+            Action<string> onError,
+            bool force = false);
     }
 
     [Serializable]
@@ -80,7 +81,8 @@ namespace GlassGuide
             int radiusMeters,
             int limit,
             Action<List<PoiResult>> onCompleted,
-            Action<string> onError)
+            Action<string> onError,
+            bool force = false)
         {
             if (!Enabled)
             {
@@ -88,10 +90,13 @@ namespace GlassGuide
                 yield break;
             }
 
-            if (Time.unscaledTime - _lastRequestTime < MinIntervalSeconds)
+            if (!force && Time.unscaledTime - _lastRequestTime < MinIntervalSeconds)
             {
-                DiagnosticLog.Add("Landmarks", "Throttled; using cached result for this request.");
-                onCompleted?.Invoke(new List<PoiResult>());
+                // Do not report an empty list here: callers would wipe the
+                // landmarks from the previous location. Report a soft error.
+                string throttled = "Landmark search throttled; try again in a few seconds.";
+                DiagnosticLog.Add("Landmarks", throttled);
+                onError?.Invoke(throttled);
                 yield break;
             }
 
@@ -101,21 +106,35 @@ namespace GlassGuide
             int safeRadius = Mathf.Clamp(radiusMeters, 100, 10000);
             int safeLimit = Mathf.Clamp(limit, 1, MaxResultsPerRequest);
             string language = _settings != null && !string.IsNullOrWhiteSpace(_settings.poiLanguage)
-                ? _settings.poiLanguage
+                ? _settings.poiLanguage.Trim()
                 : "en";
+            for (int i = 0; i < language.Length; i++)
+            {
+                char c = language[i];
+                if (!char.IsLetterOrDigit(c) && c != '-')
+                {
+                    language = "en";
+                    break;
+                }
+            }
 
+            string host = language + ".wikipedia.org";
+            string endpoint = string.Equals(language, "en", StringComparison.OrdinalIgnoreCase)
+                ? Endpoint
+                : "https://" + host + "/w/api.php";
             string url = string.Format(
                 CultureInfo.InvariantCulture,
                 "{0}?action=query&format=json&formatversion=2&generator=geosearch" +
                 "&ggscoord={1}%7C{2}&ggsradius={3}&ggslimit={4}&gsnamespace=0" +
                 "&prop=extracts&exintro=1&explaintext=1&exsentences=2",
-                Endpoint,
+                endpoint,
                 latitude.ToString("F6", CultureInfo.InvariantCulture),
                 longitude.ToString("F6", CultureInfo.InvariantCulture),
                 safeRadius,
                 MaxResultsPerRequest);
 
-            DiagnosticLog.Add("Wikipedia", "GET " + language + ".wikipedia.org geosearch radius=" + safeRadius + " m");
+            DiagnosticLog.Add("Wikipedia", "GET " + host + " geosearch radius=" + safeRadius + " m" +
+                                           (force ? " (forced)" : string.Empty));
 
             using (UnityWebRequest request = UnityWebRequest.Get(url))
             {
@@ -185,9 +204,11 @@ namespace GlassGuide
                 GeoSearchResponse response = JsonUtility.FromJson<GeoSearchResponse>(json);
                 if (response == null || response.query == null || response.query.pages == null)
                 {
+                    DiagnosticLog.Add("Wikipedia", "No geosearch pages in response.");
                     return results;
                 }
 
+                DiagnosticLog.Add("Wikipedia", "Parsed " + response.query.pages.Count + " geosearch page(s).");
                 for (int i = 0; i < response.query.pages.Count; i++)
                 {
                     GeoSearchPage page = response.query.pages[i];

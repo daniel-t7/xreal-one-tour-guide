@@ -1,9 +1,12 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 using UnityEngine.EventSystems;
+#if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem.UI;
+#endif
 using UnityEngine.SpatialTracking;
 
 namespace GlassGuide
@@ -33,10 +36,18 @@ namespace GlassGuide
         private GuideHud _hud;
         private ConnectionProcess _connection;
         private ArrowNavigator _arrow;
+        private InfoPanel _infoPanel;
         private Camera _camera;
         private TrackedPoseDriver _poseDriver;
         private bool _xrealHardwareDetected;
         private bool _xrealDisplayOn;
+
+        private const double LandmarkRefreshDistanceMeters = 1500d;
+        private double _lastPoiLatitude;
+        private double _lastPoiLongitude;
+        private bool _hasPoiOrigin;
+        private bool _poiRefreshRunning;
+        private GpsService.LocationQuality _lastPoiQuality = GpsService.LocationQuality.Unknown;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Initialize()
@@ -63,6 +74,8 @@ namespace GlassGuide
 
             _settings = AppSettings.Load();
             CurrentMode = ResolveMode(_settings);
+            UiTheme.SetMode(CurrentMode);
+            UiTheme.SetReduceMotion(_settings.reduceMotion);
 
             DiagnosticLog.Add("Startup", "GlassGuide started. Fingerprint " + BuildInfo.Fingerprint);
             DiagnosticLog.Add("Startup", "Mode: " + (Application.isEditor ? "EDITOR" : CurrentMode.ToString()));
@@ -75,13 +88,14 @@ namespace GlassGuide
             _guide = gameObject.AddComponent<GuideController>();
             _poi = gameObject.AddComponent<PoiService>();
             _llm = gameObject.AddComponent<GuideLLM>();
+            _infoPanel = InfoPanel.Create(transform, _camera, _settings);
 
             _gps.Initialize(() => _camera != null ? _camera.transform.eulerAngles.y : 0f, _settings, null);
             _tts.Initialize(_settings.ttsLanguage);
             _tts.SetMuted(_settings.muteAudio);
             _poi.Initialize(_settings);
             _llm.Initialize(_settings);
-            _guide.Initialize(_gps, null, _tts, null, _settings, _poi, _llm);
+            _guide.Initialize(_gps, null, _tts, _infoPanel, _settings, _poi, _llm);
 
             _connection = new ConnectionProcess();
             _connection.Initialize(_gps, _settings);
@@ -96,6 +110,21 @@ namespace GlassGuide
                 CurrentMode,
                 OnSettingsChanged,
                 StartNavigationTo);
+
+            _hud.SetLandmarksRefreshCallback(() =>
+            {
+                if (!_poiRefreshRunning)
+                {
+                    StartCoroutine(RefreshLandmarks(null, true));
+                }
+            });
+            _hud.SetLandmarksRadiusRefreshCallback(radius =>
+            {
+                if (!_poiRefreshRunning)
+                {
+                    StartCoroutine(RefreshLandmarks(radius, true));
+                }
+            });
 
             _gps.StartService();
 
@@ -131,11 +160,11 @@ namespace GlassGuide
             }
 
             List<PoiResult> landmarks = new List<PoiResult>();
+            string poiError = null;
+            int radiusMeters = Mathf.RoundToInt(_settings.searchRadiusKm * 1000f);
             if (_gps.HasFix)
             {
                 _connection.MarkLandmarksStarted();
-                int radiusMeters = Mathf.RoundToInt(_settings.searchRadiusKm * 1000f);
-                string poiError = null;
 
                 yield return StartCoroutine(_poi.FetchPois(
                     _gps.Latitude,
@@ -145,9 +174,33 @@ namespace GlassGuide
                     results => landmarks = results ?? new List<PoiResult>(),
                     error => poiError = error));
 
+                // An approximate city fix often has little inside 5 km. Widen
+                // once, immediately, instead of leaving the picker empty.
+                if (string.IsNullOrWhiteSpace(poiError) && landmarks.Count == 0 && radiusMeters < 10000)
+                {
+                    DiagnosticLog.Add("Landmarks", "No results at " + radiusMeters +
+                                                   " m; widening to 10000 m.");
+                    poiError = null;
+                    yield return StartCoroutine(_poi.FetchPois(
+                        _gps.Latitude,
+                        _gps.Longitude,
+                        10000,
+                        8,
+                        results => landmarks = results ?? new List<PoiResult>(),
+                        error => poiError = error,
+                        force: true));
+                    radiusMeters = 10000;
+                }
+
                 if (string.IsNullOrWhiteSpace(poiError))
                 {
+                    _lastPoiLatitude = _gps.Latitude;
+                    _lastPoiLongitude = _gps.Longitude;
+                    _lastPoiQuality = _gps.Quality;
+                    _hasPoiOrigin = true;
                     _connection.MarkLandmarksDone(landmarks.Count);
+                    DiagnosticLog.Add("Landmarks", "Showing " + landmarks.Count +
+                                                   " landmark(s) from " + radiusMeters + " m search.");
                 }
                 else
                 {
@@ -156,11 +209,13 @@ namespace GlassGuide
             }
             else
             {
+                poiError = "No location fix yet";
                 _connection.MarkLandmarksSkipped("No location fix; landmarks were not invented.");
             }
 
-            _hud.ShowLandmarks(landmarks, StartNavigationTo);
+            _hud.ShowLandmarks(landmarks, StartNavigationTo, poiError);
             _connection.MarkRouteReady(landmarks.Count + (curatedRoute != null ? 1 : 0));
+            StartCoroutine(MonitorLandmarks());
 
             if (landmarks.Count == 0 && curatedRoute == null)
             {
@@ -239,6 +294,10 @@ namespace GlassGuide
                 CurrentMode = ResolveMode(_settings);
                 ApplyModeToCamera(CurrentMode);
                 _hud.SetMode(CurrentMode);
+                if (_infoPanel != null && CurrentMode != DeviceMode.Glasses)
+                {
+                    _infoPanel.Hide();
+                }
             }
         }
 #endif
@@ -250,13 +309,117 @@ namespace GlassGuide
             _tts.SetMuted(settings.muteAudio);
             ApplyModeToCamera(CurrentMode);
             _hud.SetMode(CurrentMode);
+            if (_infoPanel != null && CurrentMode != DeviceMode.Glasses)
+            {
+                _infoPanel.Hide();
+            }
+
             _arrow.SetUnits(settings.unitsKm);
             _arrow.SetArrowSize(settings.arrowSize);
 
             DiagnosticLog.Add("Settings", "Saved mode=" + settings.mode +
                                           " units=" + (settings.unitsKm ? "km" : "mi") +
                                           " radius=" + settings.searchRadiusKm.ToString("0") + "km" +
-                                          " mute=" + settings.muteAudio);
+                                          " mute=" + settings.muteAudio +
+                                          " motion=" + (settings.reduceMotion ? "reduced" : "full"));
+        }
+
+        private IEnumerator MonitorLandmarks()
+        {
+            while (true)
+            {
+                yield return new WaitForSecondsRealtime(5f);
+
+                if (_poiRefreshRunning || _gps == null || !_gps.HasFix)
+                {
+                    continue;
+                }
+
+                if (!_hasPoiOrigin)
+                {
+                    yield return RefreshLandmarks();
+                    continue;
+                }
+
+                double moved = GeoMath.HaversineDistance(
+                    _lastPoiLatitude,
+                    _lastPoiLongitude,
+                    _gps.Latitude,
+                    _gps.Longitude);
+
+                bool qualityImproved = _lastPoiQuality == GpsService.LocationQuality.Approximate &&
+                                       _gps.Quality == GpsService.LocationQuality.Precise;
+                if (moved >= LandmarkRefreshDistanceMeters || qualityImproved)
+                {
+                    DiagnosticLog.Add("Landmarks", (qualityImproved
+                                        ? "Position is now precise; "
+                                        : "Moved " + Mathf.RoundToInt((float)moved)
+                                              .ToString(CultureInfo.InvariantCulture) + " m; ") +
+                                                  "refreshing landmarks.");
+                    yield return RefreshLandmarks();
+                }
+            }
+        }
+
+        private IEnumerator RefreshLandmarks(int? radiusOverride = null, bool force = false)
+        {
+            if (_poiRefreshRunning)
+            {
+                yield break;
+            }
+
+            if (_gps == null || !_gps.HasFix)
+            {
+                DiagnosticLog.Add("Landmarks", "Refresh skipped: no location fix.");
+                if (_hud != null)
+                {
+                    _hud.ShowToast("No location fix yet");
+                }
+
+                yield break;
+            }
+
+            _poiRefreshRunning = true;
+            double latitude = _gps.Latitude;
+            double longitude = _gps.Longitude;
+            int radiusMeters = radiusOverride ?? Mathf.RoundToInt(_settings.searchRadiusKm * 1000f);
+            List<PoiResult> results = null;
+            string error = null;
+
+            yield return StartCoroutine(_poi.FetchPois(
+                latitude,
+                longitude,
+                radiusMeters,
+                8,
+                found => results = found ?? new List<PoiResult>(),
+                failed => error = failed,
+                force: force));
+
+            if (string.IsNullOrWhiteSpace(error))
+            {
+                _lastPoiLatitude = latitude;
+                _lastPoiLongitude = longitude;
+                _hasPoiOrigin = true;
+                _lastPoiQuality = _gps.Quality;
+                _hud.ShowLandmarks(results, StartNavigationTo, null);
+                _hud.ShowToast("Landmarks updated for current location");
+                DiagnosticLog.Add("Landmarks", "Refreshed near " +
+                                  latitude.ToString("F5", CultureInfo.InvariantCulture) + "," +
+                                  longitude.ToString("F5", CultureInfo.InvariantCulture) +
+                                  " at " + radiusMeters + " m: " + results.Count + " result(s).");
+            }
+            else
+            {
+                DiagnosticLog.Add("Landmarks", "Refresh unavailable: " + error);
+                _hud.ShowLandmarkError(error);
+                bool throttled = error.IndexOf("throttled", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (_hud != null && !throttled)
+                {
+                    _hud.ShowToast("Landmark update unavailable");
+                }
+            }
+
+            _poiRefreshRunning = false;
         }
 
         private Camera SetupCamera(DeviceMode mode)
@@ -339,18 +502,59 @@ namespace GlassGuide
 
         private void SetupEventSystem()
         {
-            EventSystem existing = FindAnyObjectByType<EventSystem>();
-            if (existing != null)
+            EventSystem system = FindAnyObjectByType<EventSystem>();
+            if (system == null)
             {
-                Destroy(existing.gameObject);
+                GameObject eventSystemObject = new GameObject(
+                    "GlassGuide EventSystem", typeof(EventSystem));
+                eventSystemObject.transform.SetParent(transform, false);
+                AddInputModule(eventSystemObject.GetComponent<EventSystem>());
+                return;
             }
 
-            GameObject eventSystemObject = new GameObject(
-                "GlassGuide EventSystem",
-                typeof(EventSystem),
-                typeof(InputSystemUIInputModule));
-            eventSystemObject.transform.SetParent(transform, false);
+            // Keep exactly one EventSystem and only one active input module.
+            BaseInputModule[] modules = system.GetComponents<BaseInputModule>();
+            for (int i = 0; i < modules.Length; i++)
+            {
+                modules[i].enabled = false;
+            }
+
+#if ENABLE_INPUT_SYSTEM
+            InputSystemUIInputModule module = system.GetComponent<InputSystemUIInputModule>();
+            if (module == null)
+            {
+                module = system.gameObject.AddComponent<InputSystemUIInputModule>();
+            }
+
+            module.AssignDefaultActions();
+            module.enabled = true;
+            DiagnosticLog.Add("Input", "EventSystem ready with InputSystemUIInputModule (new Input System).");
+#else
+            StandaloneInputModule module = system.GetComponent<StandaloneInputModule>();
+            if (module == null)
+            {
+                module = system.gameObject.AddComponent<StandaloneInputModule>();
+            }
+
+            module.enabled = true;
+            DiagnosticLog.Add("Input", "EventSystem ready with StandaloneInputModule (legacy input).");
+#endif
         }
+
+#if ENABLE_INPUT_SYSTEM
+        private static void AddInputModule(EventSystem system)
+        {
+            InputSystemUIInputModule module = system.gameObject.AddComponent<InputSystemUIInputModule>();
+            module.AssignDefaultActions();
+            DiagnosticLog.Add("Input", "EventSystem created with InputSystemUIInputModule (new Input System).");
+        }
+#else
+        private static void AddInputModule(EventSystem system)
+        {
+            system.gameObject.AddComponent<StandaloneInputModule>();
+            DiagnosticLog.Add("Input", "EventSystem created with StandaloneInputModule (legacy input).");
+        }
+#endif
 
         private void StartNavigationTo(PoiResult poi)
         {
