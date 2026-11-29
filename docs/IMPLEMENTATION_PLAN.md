@@ -10,7 +10,8 @@ Target: Unity 6 Android app for XREAL One, using GPS and head-tracked UI.
 - Build the scene hierarchy at runtime from `Bootstrap.cs`; no required Inspector drag-and-drop.
 - No API keys in source. Optional network services stay off by default.
 - No per-frame heap allocations in `Update`/`LateUpdate`.
-- Keep the app usable with mock GPS in the Editor.
+- Mock GPS is Editor-only (`#if UNITY_EDITOR`); player builds always use real GPS.
+- There is no built-in fallback route. Device builds load only `StreamingAssets/route.json`.
 
 ## Phase 0 - Project unblock [Done]
 
@@ -39,12 +40,14 @@ Verification:
 Files (runtime, in this order):
 1. `GeoMath.cs` - Haversine distance, initial bearing, local east/north offsets,
    destination point, heading normalization.
-2. `RouteData.cs` - waypoint model, JSON loader from StreamingAssets, validation,
-   built-in 3-waypoint fallback route.
+2. `RouteData.cs` - waypoint model, JSON loader from StreamingAssets, validation.
+   No built-in sample route: a missing or invalid `route.json` is surfaced in the HUD.
 3. `AppSettings.cs` - runtime defaults; optional JSON overrides from persistent data.
-4. `GpsService.cs` - permission flow, Android location + rotation-vector compass,
-   mock fixed/walking modes, heading calibration.
-5. `TtsService.cs` - Android TTS queue, no interruption, Bulgarian default,
+   Mock GPS flags are forced off in player builds and mocked only in the Editor.
+4. `GpsService.cs` - granular permission flow, Unity `Input.location` startup that waits
+   for `LocationServiceStatus.Running`, `Input.compass` heading, Editor mock modes,
+   heading calibration, and explicit Denied/Failed states for the HUD.
+5. `TtsService.cs` - Android TTS queue, no interruption, English default,
    Editor log-only fallback.
 6. `GuideController.cs` - Idle/Navigating/AtLandmark/Completed state machine,
    geofence, visited set, cooldown, manual/auto advance.
@@ -53,29 +56,32 @@ Files (runtime, in this order):
 8. `MiniMap.cs` - user-centered rotating map, waypoint dots, target highlight.
 9. `InfoPanel.cs` - world-space uGUI canvas, TMP title/body, dark panel,
    follows the head at a comfortable distance.
-10. `GuideHud.cs` - screen-space status, arrow/minimap, Next and Calibrate buttons.
+10. `GuideHud.cs` - status panel with GPS status, lat/lon, accuracy, heading, and
+    distance to the next waypoint; persistent error banner; Next and Calibrate buttons.
 11. `Bootstrap.cs` - runtime camera, XR TrackedPoseDriver, EventSystem, services,
     route load, UI construction, app start.
 12. `UiFactory.cs`, `ArrowGraphic.cs`, `FontProvider.cs` - shared UI helpers.
 13. `PoiService.cs`, `GuideLlm.cs` - optional interfaces, disabled by default.
 
 Assets:
-- `Assets/StreamingAssets/route.json` - 3-waypoint Sofia sample route.
+- `Assets/StreamingAssets/route.json` - user-authored landmark route (template only in Git).
 - `Assets/GlassGuide/Tests/EditMode/GeoMathTests.cs`
 - `Assets/GlassGuide/Tests/EditMode/RouteDataTests.cs`
+- `Assets/GlassGuide/Tests/EditMode/PoiServiceTests.cs`
 - `Assets/GlassGuide/Tests/EditMode/GlassGuide.Tests.EditMode.asmdef`
 - `Assets/GlassGuide/Runtime/GlassGuide.Runtime.asmdef`
 
 Verification:
-- [x] EditMode tests pass for distance, bearing, offsets, heading normalization, and route JSON.
+- [x] EditMode tests pass for distance, bearing, offsets, heading normalization, route JSON,
+  and POI landmark filtering.
 - [ ] Editor Play Mode shows the HUD, world info panel, and mock walk (manual check in Editor).
 - [x] No compile errors or warnings from project code.
 - [x] No per-frame allocations in steady-state `Update` loops.
 
 ## Phase 2 - Optional enrichment (off by default) [Wired, off by default]
 
-- [x] Wikipedia GeoSearch behind `IPoiService`, throttled to at most one request every
-  `MinIntervalSeconds`.
+- [x] Wikipedia GeoSearch behind `IPoiService`, defaulting to `bg.wikipedia.org`, filtered
+  to landmark-like titles, and throttled to at most one request every `MinIntervalSeconds`.
 - [x] `IGuideLlm` behind an interface, disabled unless a local secrets file exists (`glassguide.llm.json` in `Application.persistentDataPath`).
 - [x] Wired into `Bootstrap.cs` and `GuideController.cs` (both off by default via `AppSettings`).
 - [x] Never place keys in source or StreamingAssets committed to the repo.
@@ -87,8 +93,10 @@ Verification:
 ## Phase 3 - Device validation
 
 - Build Android APK with IL2CPP/ARM64.
+- Fill `Assets/StreamingAssets/route.json` with real landmark coordinates and text.
 - Install on the supported phone, connect XREAL One, launch from the glasses app.
 - Grant location permission.
+- Verify the debug panel shows GPS status, lat/lon, accuracy, and next-waypoint distance.
 - Verify 3DOF head tracking, arrow direction, minimap rotation, geofence arrival,
   TTS queue behavior, and screen readability.
 - Check `adb logcat` for XREAL initialization, permission, and TTS errors.
@@ -102,6 +110,8 @@ See `docs/MANUAL_STEPS.md` for exact Unity menu paths and phone/glasses checks.
 - XREAL license asset is empty.
 - XREAL One 6DOF requires XREAL Eye; this app uses 3DOF.
 - Phone compass may not align with glasses gaze; calibration is required.
-- Bulgarian TTS voice availability varies by phone.
+- English TTS voice availability varies by phone.
 - The app currently assumes the route's coordinates are reachable and uses a
   geofence radius per waypoint.
+- `PoiService` is optional and off by default; it needs network access and only helps
+  discover nearby places, it does not create the tour route.

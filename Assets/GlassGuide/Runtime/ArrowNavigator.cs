@@ -21,6 +21,8 @@ namespace GlassGuide
         private readonly StringBuilder _distanceBuilder = new StringBuilder(32);
         private float _lastDistanceUpdate;
         private int _lastMessage = -1;
+        private bool _unitsKm = true;
+        private float _sizeMultiplier = 1f;
 
         public static ArrowNavigator Create(
             Transform parent,
@@ -96,6 +98,21 @@ namespace GlassGuide
             }
         }
 
+        public void SetUnits(bool unitsKm)
+        {
+            _unitsKm = unitsKm;
+            _lastDistanceUpdate = 0f;
+        }
+
+        public void SetArrowSize(float multiplier)
+        {
+            _sizeMultiplier = Mathf.Clamp(multiplier, 0.7f, 1.6f);
+            if (_arrow != null)
+            {
+                _arrow.rectTransform.sizeDelta = new Vector2(108f * _sizeMultiplier, 142f * _sizeMultiplier);
+            }
+        }
+
         private void Update()
         {
             Waypoint target = _guide != null ? _guide.CurrentWaypoint : null;
@@ -114,7 +131,15 @@ namespace GlassGuide
 
             if (!_gps.HasHeading)
             {
-                SetMessage(2, "Face north, press C");
+                // Phone mode: show calibration instruction without keyboard reference
+                if (_gps.IsMock)
+                {
+                    SetMessage(2, "Mock GPS active - heading may be inaccurate");
+                }
+                else
+                {
+                    SetMessage(2, "Calibrate north - use button");
+                }
                 _arrow.rectTransform.localRotation = Quaternion.identity;
                 _arrow.color = DimColor;
                 return;
@@ -160,9 +185,13 @@ namespace GlassGuide
         private void UpdateDistanceText(double distance)
         {
             _distanceBuilder.Clear();
-            if (distance >= 1000.0)
+            if (_unitsKm && distance >= 1000.0)
             {
                 _distanceBuilder.Append((distance / 1000.0).ToString("0.0")).Append(" km");
+            }
+            else if (!_unitsKm && distance >= 1609.344)
+            {
+                _distanceBuilder.Append((distance / 1609.344).ToString("0.0")).Append(" mi");
             }
             else
             {

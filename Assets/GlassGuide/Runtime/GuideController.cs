@@ -55,7 +55,8 @@ namespace GlassGuide
 
             if (Route == null)
             {
-                Debug.LogError("[GlassGuide] GuideController has no route.");
+                // A selected landmark or curated route is supplied later via
+                // SetRoute; a null route at init is expected, not an error.
                 return;
             }
 
@@ -63,6 +64,25 @@ namespace GlassGuide
             if (!Route.Validate(out string error))
             {
                 Debug.LogError("[GlassGuide] Invalid route: " + error);
+            }
+        }
+
+        public void SetRoute(RouteData route)
+        {
+            Route = route;
+            CurrentIndex = 0;
+            DistanceToCurrent = 0f;
+            State = GuideState.Idle;
+            _visited.Clear();
+
+            if (Route != null)
+            {
+                Route.Normalize();
+                Route.Validate(out string routeError);
+                if (!string.IsNullOrWhiteSpace(routeError))
+                {
+                    DiagnosticLog.Add("Route", "SetRoute validation: " + routeError);
+                }
             }
         }
 
@@ -154,6 +174,12 @@ namespace GlassGuide
                 _gps.Longitude,
                 waypoint.latitude,
                 waypoint.longitude);
+
+            // Audio/geofence events require a precise fix only.
+            if (!_gps.GeofenceAllowed)
+            {
+                return;
+            }
 
             if (DistanceToCurrent <= waypoint.radiusMeters && Time.unscaledTime >= _nextArrivalTime)
             {

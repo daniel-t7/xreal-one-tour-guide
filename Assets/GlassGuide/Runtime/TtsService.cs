@@ -44,11 +44,12 @@ namespace GlassGuide
         private WaitForSecondsRealtime _startWait;
         private bool _editorOnly;
         private bool _initFailed;
+        private bool _muted;
         private int _utteranceCounter;
 
 #if UNITY_ANDROID && !UNITY_EDITOR
         private AndroidJavaObject _tts;
-        private AndroidJavaObject _initListener;
+        private AndroidJavaProxy _initListener;
 #endif
 
         public void Initialize(string languageTag = "en-US")
@@ -76,12 +77,29 @@ namespace GlassGuide
 
         public void Enqueue(string text)
         {
-            if (string.IsNullOrWhiteSpace(text))
+            if (_muted || string.IsNullOrWhiteSpace(text))
             {
                 return;
             }
 
             _queue.Enqueue(text.Trim());
+        }
+
+        public void SetMuted(bool muted)
+        {
+            _muted = muted;
+            if (muted)
+            {
+                StopAndClear();
+            }
+        }
+
+        public void TestVoice()
+        {
+            bool wasMuted = _muted;
+            _muted = false;
+            Enqueue("Voice test. GlassGuide location guidance is working.");
+            _muted = wasMuted;
         }
 
         public void StopAndClear()
@@ -142,10 +160,13 @@ namespace GlassGuide
                 try
                 {
                     string utteranceId = "glassguide-" + (++_utteranceCounter);
-                    int result = _tts.Call<int>("speak", text, 1, null, utteranceId);
-                    if (result != 0)
+                    using (AndroidJavaObject bundle = new AndroidJavaObject("android.os.Bundle"))
                     {
-                        Debug.LogWarning("[GlassGuide] TTS speak returned " + result + " for: " + text);
+                        int result = _tts.Call<int>("speak", text, 1, bundle, utteranceId);
+                        if (result != 0)
+                        {
+                            Debug.LogWarning("[GlassGuide] TTS speak returned " + result + " for: " + text);
+                        }
                     }
                 }
                 catch (Exception exception)
@@ -211,8 +232,8 @@ namespace GlassGuide
 
         private void ApplyLanguage()
         {
-            string languageCode = "bg";
-            string countryCode = "BG";
+            string languageCode = "en";
+            string countryCode = "US";
 
             if (!string.IsNullOrWhiteSpace(Language))
             {
@@ -282,7 +303,6 @@ namespace GlassGuide
                 _tts = null;
             }
 
-            _initListener?.Dispose();
             _initListener = null;
 #endif
         }

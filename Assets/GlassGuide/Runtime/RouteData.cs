@@ -146,7 +146,19 @@ namespace GlassGuide
             RouteFile file = JsonUtility.FromJson<RouteFile>(json);
             if (file == null)
             {
-                throw new InvalidDataException("Route JSON could not be parsed.");
+                throw new InvalidDataException("Route JSON could not be parsed: root object is null or not a valid JSON object.");
+            }
+
+            // Validate that the deserialized fields are present and report which are missing.
+            var missing = new List<string>();
+            if (string.IsNullOrWhiteSpace(file.routeId)) missing.Add("routeId");
+            if (file.waypoints == null) missing.Add("waypoints");
+            else if (file.waypoints.Count == 0) missing.Add("waypoints (empty list)");
+
+            if (missing.Count > 0)
+            {
+                string list = string.Join(", ", missing);
+                throw new InvalidDataException("Route JSON is missing required field" + (missing.Count > 1 ? "s" : "") + ": " + list + ".");
             }
 
             RouteData route = CreateInstance<RouteData>();
@@ -162,6 +174,72 @@ namespace GlassGuide
             }
 
             return route;
+        }
+
+        /// <summary>
+        /// Creates a one-waypoint route from a landmark the user tapped. This
+        /// uses only data returned by the live landmark service.
+        /// </summary>
+        public static RouteData CreateSingle(string name, double latitude, double longitude, string summary)
+        {
+            RouteData route = CreateInstance<RouteData>();
+            route.routeId = "selected-landmark";
+            route.displayName = name;
+            route.language = "en-US";
+            route.waypoints = new List<Waypoint>
+            {
+                new Waypoint
+                {
+                    id = "selected",
+                    name = name,
+                    latitude = latitude,
+                    longitude = longitude,
+                    radiusMeters = 25f,
+                    text = summary ?? string.Empty,
+                    audioScript = summary ?? string.Empty
+                }
+            };
+            route.Normalize();
+            return route;
+        }
+
+        /// <summary>
+        /// Placeholder and empty route files are ignored. They must never
+        /// become a destination in a build.
+        /// </summary>
+        public static bool LooksLikeCuratedRoute(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return false;
+            }
+
+            try
+            {
+                RouteFile file = JsonUtility.FromJson<RouteFile>(json);
+                if (file == null || file.waypoints == null || file.waypoints.Count == 0)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < file.waypoints.Count; i++)
+                {
+                    Waypoint point = file.waypoints[i];
+                    if (point == null ||
+                        point.name.IndexOf("Placeholder", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        (!string.IsNullOrWhiteSpace(point.text) &&
+                         point.text.IndexOf("Replace with", StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         [Serializable]
@@ -189,6 +267,40 @@ namespace GlassGuide
             }
 
             string path = Path.Combine(Application.streamingAssetsPath, fileName);
+
+            // Read the text once so placeholder/empty content can be ignored
+            // before it ever reaches the guide state machine.
+            string routeText;
+            if (path.Contains("://"))
+            {
+                using (UnityWebRequest probe = UnityWebRequest.Get(path))
+                {
+                    yield return probe.SendWebRequest();
+                    if (probe.result != UnityWebRequest.Result.Success)
+                    {
+                        onError?.Invoke("Route file not available: " + probe.error);
+                        yield break;
+                    }
+
+                    routeText = probe.downloadHandler.text;
+                }
+            }
+            else
+            {
+                if (!File.Exists(path))
+                {
+                    onError?.Invoke("Route file not found: " + path);
+                    yield break;
+                }
+
+                routeText = File.ReadAllText(path);
+            }
+
+            if (!LooksLikeCuratedRoute(routeText))
+            {
+                onError?.Invoke("route.json is empty or a placeholder; ignored. Choose a nearby landmark instead.");
+                yield break;
+            }
 
             if (path.Contains("://"))
             {
@@ -251,53 +363,6 @@ namespace GlassGuide
             {
                 onLoaded?.Invoke(fileRoute);
             }
-        }
-
-        public static RouteData CreateSample()
-        {
-            RouteData route = CreateInstance<RouteData>();
-            route.routeId = "sofia-center";
-            route.displayName = "Sofia Center Walk";
-            route.language = "en-US";
-            route.waypoints = new List<Waypoint>
-            {
-                new Waypoint
-                {
-                    id = "theatre",
-                    name = "Ivan Vazov National Theatre",
-                    latitude = 42.6954,
-                    longitude = 23.3255,
-                    radiusMeters = 25f,
-                    text = "Before you is the Ivan Vazov National Theatre — one of Sofia's landmarks. " +
-                           "The building opened in 1907 and houses Bulgaria's national theatre company.",
-                    audioScript = "The Ivan Vazov National Theatre is one of Sofia's symbols. " +
-                                  "The building opened in 1907."
-                },
-                new Waypoint
-                {
-                    id = "halls",
-                    name = "Central Market Hall",
-                    latitude = 42.6986,
-                    longitude = 23.3217,
-                    radiusMeters = 30f,
-                    text = "The Central Market Hall was built in the early 20th century. " +
-                           "Today it sells food, spices, and crafts.",
-                    audioScript = "The Central Market Hall is a historic building from the early 1900s."
-                },
-                new Waypoint
-                {
-                    id = "banya",
-                    name = "Banya Bashi Mosque",
-                    latitude = 42.6997,
-                    longitude = 23.3226,
-                    radiusMeters = 25f,
-                    text = "Banya Bashi Mosque is the oldest mosque in Sofia, built in the 16th century. " +
-                           "It is part of the city's historic heritage.",
-                    audioScript = "Banya Bashi Mosque is the oldest mosque in Sofia, built in the 16th century."
-                }
-            };
-
-            return route;
         }
     }
 }

@@ -1,34 +1,6 @@
 {
-  "routeId": "sofia-center",
-  "displayName": "Sofia Center Walk",
+  "routeId": "none",
+  "displayName": "No curated route",
   "language": "en-US",
-  "waypoints": [
-    {
-      "id": "theatre",
-      "name": "Ivan Vazov National Theatre",
-      "latitude": 42.6954,
-      "longitude": 23.3255,
-      "radiusMeters": 25,
-      "text": "Before you is the Ivan Vazov National Theatre — one of Sofia's landmarks. The building opened in 1907 and houses Bulgaria's national theatre company.",
-      "audioScript": "The Ivan Vazov National Theatre is one of Sofia's symbols. The building opened in 1907."
-    },
-    {
-      "id": "halls",
-      "name": "Central Market Hall",
-      "latitude": 42.6986,
-      "longitude": 23.3217,
-      "radiusMeters": 30,
-      "text": "The Central Market Hall was built in the early 20th century. Today it sells food, spices, and crafts.",
-      "audioScript": "The Central Market Hall is a historic building from the early 1900s."
-    },
-    {
-      "id": "banya",
-      "name": "Banya Bashi Mosque",
-      "latitude": 42.6997,
-      "longitude": 23.3226,
-      "radiusMeters": 25,
-      "text": "Banya Bashi Mosque is the oldest mosque in Sofia, built in the 16th century. It is part of the city's historic heritage.",
-      "audioScript": "Banya Bashi Mosque is the oldest mosque in Sofia, built in the 16th century."
-    }
-  ]
+  "waypoints": []
 }

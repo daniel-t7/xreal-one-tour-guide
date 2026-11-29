@@ -1,189 +1,680 @@
 using System;
 using System.Collections;
+using System.Globalization;
 using UnityEngine;
 using UnityEngine.Android;
+using UnityEngine.Networking;
 
 namespace GlassGuide
 {
     /// <summary>
-    /// Location and compass provider.
-    /// - Editor and configured mock mode use a simulated walk along the route.
-    /// - Android uses the platform LocationManager and rotation-vector sensor.
-    /// - Heading is head yaw plus a calibrated north offset. The offset is taken from
-    ///   the compass automatically on the first sample, or manually with CalibrateNorth().
+    /// Real location provider for a plain phone. No synthetic coordinates are
+    /// used in player builds. Order: permission -&gt; services -&gt; saved fix -&gt;
+    /// fused/network -&gt; IP approximation after ~3 s -&gt; continuous refinement.
     /// </summary>
     public sealed class GpsService : MonoBehaviour
     {
-        public enum MockMode
+        public enum LocationQuality
         {
-            Off,
-            Fixed,
-            WalkRoute
+            Unknown,
+            Approximate,
+            Precise
         }
 
         public bool IsRunning { get; private set; }
         public bool HasFix { get; private set; }
-        public bool HasHeading { get; private set; }
+        public bool HasHeading => _hasCompass || (Application.isEditor && _northCalibrated);
+        public float RawHeading { get; private set; }
+        public float NorthOffsetDegrees => _northOffset;
+        public bool IsNorthCalibrated => _northCalibrated;
+        public bool IpFallbackDone => _ipAttemptDone;
         public bool IsMock { get; private set; }
+        public bool IsPermissionDenied { get; private set; }
+        public bool IsFailed { get; private set; }
+        public bool HasError => IsPermissionDenied || IsFailed;
         public double Latitude { get; private set; }
         public double Longitude { get; private set; }
         public float AccuracyMeters { get; private set; }
         public float TrueHeading { get; private set; }
-        public float CompassHeading => _compassHeading;
-        public bool HasCompass => _hasCompass;
-        public string Status { get; private set; } = "GPS stopped";
+        public float CompassAccuracy { get; private set; }
+        public string CompassAccuracyText { get; private set; } = "Move the phone in a figure-8";
+        public string CityName { get; private set; } = string.Empty;
+        public string Provider { get; private set; } = "None";
+        public string Status { get; private set; } = "Location not started";
         public string LastError { get; private set; }
+        public LocationQuality Quality { get; private set; } = LocationQuality.Unknown;
+        public bool HasCompass => _hasCompass;
+        public bool GeofenceAllowed => HasFix && AccuracyMeters < 50f;
+
+        public string QualityString
+        {
+            get
+            {
+                if (Quality == LocationQuality.Precise)
+                {
+                    return "Precise (±" + AccuracyMeters.ToString("0", CultureInfo.InvariantCulture) + " m)";
+                }
+
+                if (Quality == LocationQuality.Approximate)
+                {
+                    return "Approximate";
+                }
+
+                return "Unknown";
+            }
+        }
+
+        public bool HasLocationPermission
+        {
+            get
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                return Permission.HasUserAuthorizedPermission(Permission.FineLocation) ||
+                       Permission.HasUserAuthorizedPermission(Permission.CoarseLocation);
+#else
+                return true;
+#endif
+            }
+        }
+
+        public bool LocationServicesEnabled
+        {
+            get
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                if (Input.location.isEnabledByUser)
+                {
+                    return true;
+                }
+
+                if (_fusedHelper != null)
+                {
+                    try
+                    {
+                        return _fusedHelper.Call<bool>("isLocationEnabled");
+                    }
+                    catch (Exception)
+                    {
+                        return false;
+                    }
+                }
+
+                return false;
+#else
+                return true;
+#endif
+            }
+        }
 
         private Func<float> _cameraYawProvider;
         private AppSettings _settings;
-        private RouteData _mockRoute;
-        private int _mockIndex;
-        private double _mockLatitude;
-        private double _mockLongitude;
-        private float _mockAccumulator;
+        private Coroutine _startRoutine;
+        private Coroutine _geocodeRoutine;
+        private AndroidJavaObject _fusedHelper;
         private float _northOffset;
         private bool _northCalibrated;
-        private volatile float _compassHeading;
-        private volatile bool _hasCompass;
-        private Coroutine _startRoutine;
+        private bool _hasCompass;
+        private bool _ipAttemptStarted;
+        private bool _ipAttemptDone;
+        private bool _hasDeviceFixBeenGeocoded;
 
-#if UNITY_ANDROID && !UNITY_EDITOR
-        private AndroidJavaObject _locationManager;
-        private AndroidJavaObject _locationListener;
-        private AndroidJavaObject _sensorManager;
-        private AndroidJavaObject _sensorListener;
-        private AndroidJavaObject _rotationSensor;
-        private AndroidJavaClass _sensorManagerClass;
-        private readonly float[] _rotationMatrix = new float[9];
-        private readonly float[] _orientation = new float[3];
-#endif
+        private const float PreciseAccuracyMeters = 50f;
+        private const float IpAccuracyMeters = 20000f;
 
-        public void Initialize(Func<float> cameraYawProvider, AppSettings settings, RouteData mockRoute)
+        [Serializable]
+        private sealed class IpResponse
+        {
+            public string city;
+            public string region_name;
+            public string country_name;
+            public double latitude;
+            public double longitude;
+            public string error;
+        }
+
+        [Serializable]
+        private sealed class NominatimResponse
+        {
+            public string display_name;
+            public NominatimAddress address;
+        }
+
+        [Serializable]
+        private sealed class NominatimAddress
+        {
+            public string city;
+            public string town;
+            public string village;
+            public string municipality;
+            public string state;
+            public string country;
+        }
+
+        public void Initialize(Func<float> cameraYawProvider, AppSettings settings, object unused)
         {
             _cameraYawProvider = cameraYawProvider;
             _settings = settings ?? new AppSettings();
-            _mockRoute = mockRoute;
         }
 
         public void StartService()
         {
-            if (IsRunning)
-            {
-                return;
-            }
-
-            IsRunning = true;
-            LastError = null;
-
-            if (_settings == null)
-            {
-                _settings = new AppSettings();
-            }
-
-            if (_settings.mockGps || Application.isEditor)
-            {
-                StartMock();
-                return;
-            }
-
-#if UNITY_ANDROID && !UNITY_EDITOR
-            _startRoutine = StartCoroutine(StartAndroid());
-#else
-            Status = "GPS is not supported on this platform.";
-            if (_settings.fallbackToMockOnGpsFailure)
-            {
-                StartMock();
-            }
-            else
-            {
-                IsRunning = false;
-            }
-#endif
-        }
-
-        public void StopService()
-        {
-            IsRunning = false;
-
             if (_startRoutine != null)
             {
                 StopCoroutine(_startRoutine);
                 _startRoutine = null;
             }
 
+            HasFix = false;
+            Quality = LocationQuality.Unknown;
+            IsPermissionDenied = false;
+            IsFailed = false;
+            LastError = null;
+            Status = "Starting location";
+            IsRunning = true;
+            _ipAttemptStarted = false;
+            _ipAttemptDone = false;
+            _hasDeviceFixBeenGeocoded = false;
+            CityName = string.Empty;
+
+            DiagnosticLog.Add("Location", "StartService: permission -> services -> saved -> fused -> IP -> GPS");
+            _startRoutine = StartCoroutine(StartServiceRoutine());
+        }
+
+        public void RequestLocationRefresh()
+        {
+            DiagnosticLog.Add("Location", "Manual re-detect requested.");
+            if (_fusedHelper != null)
+            {
+                try
+                {
+                    _fusedHelper.Call("requestLocation");
+                }
+                catch (Exception exception)
+                {
+                    DiagnosticLog.Add("Location", "Fused refresh failed: " + exception.Message);
+                }
+            }
+
+            if (!IsRunning)
+            {
+                StartService();
+            }
+        }
+
+        private IEnumerator StartServiceRoutine()
+        {
+            _settings = _settings ?? new AppSettings();
+
+#if UNITY_EDITOR
+            if (_settings.mockGps && _settings.useFixedMockPosition)
+            {
+                SetMockPosition(_settings.mockLatitude, _settings.mockLongitude);
+                yield break;
+            }
+#endif
+
+            yield return RequestPermissionsIfNeeded();
+            if (IsPermissionDenied)
+            {
+                Fail("Location permission denied. Use Open settings to allow location, then return to GlassGuide.");
+                yield break;
+            }
+
+            if (!LocationServicesEnabled)
+            {
+                Fail("Location services are OFF. Enable device location, then return to GlassGuide.");
+                yield break;
+            }
+
+            StartCompassSensors();
+            InitializeFusedHelper();
+            TryReadFusedCache("Saved location");
+
+            if (_fusedHelper != null)
+            {
+                try
+                {
+                    _fusedHelper.Call("requestLocation");
+                    DiagnosticLog.Add("Location", "Fused updates requested (balanced power).");
+                }
+                catch (Exception exception)
+                {
+                    DiagnosticLog.Add("Location", "Fused request failed: " + exception.Message);
+                }
+            }
+
+            StartUnityLocationFallback();
+
+            float started = Time.realtimeSinceStartup;
+            float nextPoll = 0f;
+
+            while (IsRunning && Time.realtimeSinceStartup - started < 40f)
+            {
+                UpdateCompass();
+
+                if (Time.realtimeSinceStartup >= nextPoll)
+                {
+                    nextPoll = Time.realtimeSinceStartup + 0.5f;
+                    TryReadFusedCache("Fused location");
+                    UpdateUnityLocation();
+                    RefreshStatus();
+                }
+
+                if (!_ipAttemptStarted && !_ipAttemptDone && Time.realtimeSinceStartup - started >= 3f)
+                {
+                    _ipAttemptStarted = true;
+                    StartCoroutine(FetchIpApproximation());
+                }
+
+                bool needsCityName = string.IsNullOrWhiteSpace(CityName);
+                bool needsPreciseReverseGeocode = Quality == LocationQuality.Precise && !_hasDeviceFixBeenGeocoded;
+                if (HasFix && _geocodeRoutine == null && (needsCityName || needsPreciseReverseGeocode))
+                {
+                    _hasDeviceFixBeenGeocoded = Quality == LocationQuality.Precise;
+                    _geocodeRoutine = StartCoroutine(ResolveCityName(Latitude, Longitude));
+                }
+
+                yield return null;
+            }
+
+            if (!HasFix)
+            {
+                Fail("No usable location was found. Check permission, location services, and network/GPS availability.");
+                yield break;
+            }
+
+            Status = Quality == LocationQuality.Precise
+                ? "Precise location active"
+                : "Approximate location active; waiting for GPS refinement";
+        }
+
+        private IEnumerator RequestPermissionsIfNeeded()
+        {
+            if (HasLocationPermission)
+            {
+                yield break;
+            }
+
+            Status = "Requesting location permission";
 #if UNITY_ANDROID && !UNITY_EDITOR
-            StopNative();
+            if (!Permission.HasUserAuthorizedPermission(Permission.FineLocation))
+            {
+                Permission.RequestUserPermission(Permission.FineLocation);
+                yield return WaitForPermission(8f);
+            }
+
+            if (!Permission.HasUserAuthorizedPermission(Permission.CoarseLocation))
+            {
+                Permission.RequestUserPermission(Permission.CoarseLocation);
+                yield return WaitForPermission(8f);
+            }
+#endif
+
+            if (!HasLocationPermission)
+            {
+                IsPermissionDenied = true;
+                LastError = "Location permission denied. Choose Open settings in the app or allow location in Android settings.";
+            }
+            else
+            {
+                DiagnosticLog.Add("Permission", "Fine and/or coarse location permission granted.");
+            }
+        }
+
+        private IEnumerator WaitForPermission(float seconds)
+        {
+            float deadline = Time.realtimeSinceStartup + seconds;
+            while (!HasLocationPermission && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+        }
+
+        private void StartCompassSensors()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            Input.compass.enabled = true;
+            Input.gyro.enabled = true;
+#endif
+            DiagnosticLog.Add("Compass", "Compass sensors requested.");
+        }
+
+        private void UpdateCompass()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!Input.compass.enabled)
+            {
+                _hasCompass = false;
+                RawHeading = 0f;
+                TrueHeading = 0f;
+                CompassAccuracy = 2f;
+                CompassAccuracyText = "Compass disabled. Enable location and move the phone in a figure-8";
+                return;
+            }
+
+            // Unity's Compass API exposes heading values, not a status string.
+            // A negative trueHeading means it is unavailable; fall back to magnetic.
+            float heading = Input.compass.trueHeading;
+            bool usingTrueHeading = heading >= 0f;
+            if (!usingTrueHeading)
+            {
+                heading = Input.compass.magneticHeading;
+            }
+
+            if (heading < 0f)
+            {
+                _hasCompass = false;
+                RawHeading = 0f;
+                TrueHeading = 0f;
+                CompassAccuracy = 2f;
+                CompassAccuracyText = "Compass unavailable. Move the phone in a figure-8";
+                return;
+            }
+
+            RawHeading = heading;
+            // TrueHeading is the calibrated value consumed by ArrowNavigator
+            // and MiniMap. RawHeading is kept for diagnostics/on-screen detail.
+            TrueHeading = ApplyNorthOffset(heading);
+            _hasCompass = true;
+            CompassAccuracy = usingTrueHeading ? 0.5f : 2f;
+            CompassAccuracyText = usingTrueHeading
+                ? "Compass: good (true heading)"
+                : "Compass: using magnetic heading; move the phone in a figure-8";
+#else
+            _hasCompass = false;
+            RawHeading = 0f;
+            TrueHeading = ApplyNorthOffset(0f);
+            CompassAccuracy = 2f;
+            CompassAccuracyText = "Phone compass unavailable in Editor";
 #endif
         }
 
-        /// <summary>
-        /// Manual north calibration. The user should face north (or a known heading)
-        /// when this is called. The current head yaw becomes the north reference.
-        /// </summary>
-        public void CalibrateNorth(float knownHeadingDegrees = 0f)
+        private float ApplyNorthOffset(float rawHeading)
         {
-            float yaw = GetCameraYaw();
-            _northOffset = Mathf.DeltaAngle(yaw, GeoMath.NormalizeHeading(knownHeadingDegrees));
-            _northCalibrated = true;
-            Status = "North calibrated";
+            return GeoMath.NormalizeHeading(rawHeading - _northOffset);
         }
 
-        public void CalibrateFromCompass()
+        private void InitializeFusedHelper()
         {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (AndroidJavaClass player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                {
+                    AndroidJavaObject activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                    _fusedHelper = new AndroidJavaObject("com.glassguide.location.FusedLocationProviderHelper", activity);
+                    DiagnosticLog.Add("Location", "FusedLocationProviderHelper loaded from Assets/Plugins/Android.");
+                }
+            }
+            catch (Exception exception)
+            {
+                _fusedHelper = null;
+                DiagnosticLog.Add("Location", "Fused helper unavailable: " + exception.Message);
+            }
+#else
+            _fusedHelper = null;
+#endif
+        }
+
+        private void TryReadFusedCache(string source)
+        {
+            if (_fusedHelper == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!_fusedHelper.Call<bool>("hasCachedLocation"))
+                {
+                    string helperError = _fusedHelper.Call<string>("getLastError");
+                    if (!string.IsNullOrWhiteSpace(helperError))
+                    {
+                        DiagnosticLog.Add("Fused", helperError);
+                    }
+
+                    return;
+                }
+
+                double lat = _fusedHelper.Call<double>("getLatitude");
+                double lon = _fusedHelper.Call<double>("getLongitude");
+                float accuracy = _fusedHelper.Call<float>("getAccuracy");
+                string provider = _fusedHelper.Call<string>("getProvider");
+                ApplyLocation(lat, lon, accuracy, string.IsNullOrWhiteSpace(source) ? provider : source, false);
+            }
+            catch (Exception exception)
+            {
+                DiagnosticLog.Add("Fused", "Cache read failed: " + exception.Message);
+            }
+        }
+
+        private void StartUnityLocationFallback()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                Input.location.Start(5f, 1f);
+                DiagnosticLog.Add("Location", "Unity location fallback started.");
+            }
+            catch (Exception exception)
+            {
+                DiagnosticLog.Add("Location", "Unity fallback failed to start: " + exception.Message);
+            }
+#endif
+        }
+
+        private void UpdateUnityLocation()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (Input.location.status != LocationServiceStatus.Running)
+            {
+                return;
+            }
+
+            LocationInfo info = Input.location.lastData;
+            if (info.timestamp <= 0d)
+            {
+                return;
+            }
+
+            float accuracy = info.horizontalAccuracy > 0f ? info.horizontalAccuracy : 999f;
+            ApplyLocation(info.latitude, info.longitude, accuracy, "Device GPS", false);
+#endif
+        }
+
+        private void ApplyLocation(double lat, double lon, float accuracy, string provider, bool force)
+        {
+            if (lat < -90d || lat > 90d || lon < -180d || lon > 180d)
+            {
+                DiagnosticLog.Add("Location", "Rejected invalid coordinates " + lat.ToString("F4") + "," + lon.ToString("F4"));
+                return;
+            }
+
+            float safeAccuracy = accuracy > 0f ? accuracy : 9999f;
+            if (!force && HasFix && safeAccuracy >= AccuracyMeters - 0.5f)
+            {
+                return;
+            }
+
+            Latitude = lat;
+            Longitude = lon;
+            AccuracyMeters = safeAccuracy;
+            Provider = string.IsNullOrWhiteSpace(provider) ? "Unknown" : provider;
+            HasFix = true;
+            Quality = safeAccuracy < PreciseAccuracyMeters ? LocationQuality.Precise : LocationQuality.Approximate;
+            RefreshStatus();
+            DiagnosticLog.Add("Location", Provider + ": " + lat.ToString("F6", CultureInfo.InvariantCulture) +
+                                          ", " + lon.ToString("F6", CultureInfo.InvariantCulture) +
+                                          " ±" + safeAccuracy.ToString("0", CultureInfo.InvariantCulture) + " m (" + QualityString + ")");
+        }
+
+        private void RefreshStatus()
+        {
+            if (!HasFix)
+            {
+                Status = "Searching for location";
+                return;
+            }
+
+            Status = Provider + " · " + QualityString;
+        }
+
+        private IEnumerator FetchIpApproximation()
+        {
+            const string url = "https://ipapi.co/json/";
+            DiagnosticLog.Add("Network", "GET " + url + " (after 3 s; approximate fallback only)");
+
+            using (UnityWebRequest request = UnityWebRequest.Get(url))
+            {
+                request.timeout = 10;
+                request.SetRequestHeader("User-Agent", "GlassGuide/1.0 (Unity Android)");
+                yield return request.SendWebRequest();
+
+                DiagnosticLog.Add("Network", "IP geolocation HTTP " + request.responseCode +
+                                             " result=" + request.result);
+
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    DiagnosticLog.Add("Network", "IP geolocation failed: " + request.error);
+                    _ipAttemptDone = true;
+                    yield break;
+                }
+
+                try
+                {
+                    IpResponse response = JsonUtility.FromJson<IpResponse>(request.downloadHandler.text);
+                    if (response == null || !string.IsNullOrWhiteSpace(response.error))
+                    {
+                        DiagnosticLog.Add("Network", "IP geolocation error payload: " +
+                                                     (response == null ? "null" : response.error));
+                        _ipAttemptDone = true;
+                        yield break;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(CityName))
+                    {
+                        CityName = BuildCityName(response.city, response.region_name, response.country_name);
+                    }
+
+                    // IP is an approximate fallback only. Never replace a fix
+                    // that already came from the device's fused/GPS provider.
+                    if (!HasFix || Provider == "IP approximation")
+                    {
+                        ApplyLocation(response.latitude, response.longitude, IpAccuracyMeters, "IP approximation", true);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    DiagnosticLog.Add("Network", "IP geolocation parse failed: " + exception.Message);
+                }
+            }
+
+            _ipAttemptDone = true;
+        }
+
+        private IEnumerator ResolveCityName(double lat, double lon)
+        {
+            string url = string.Format(
+                CultureInfo.InvariantCulture,
+                "https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&accept-language=en&lat={0}&lon={1}&zoom=10",
+                lat,
+                lon);
+
+            DiagnosticLog.Add("Network", "GET reverse geocode HTTP request");
+            using (UnityWebRequest request = UnityWebRequest.Get(url))
+            {
+                request.timeout = 10;
+                request.SetRequestHeader("User-Agent", "GlassGuide/1.0 (Unity Android)");
+                yield return request.SendWebRequest();
+
+                DiagnosticLog.Add("Network", "Reverse geocode HTTP " + request.responseCode +
+                                             " result=" + request.result);
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    DiagnosticLog.Add("Network", "Reverse geocode failed: " + request.error);
+                    yield break;
+                }
+
+                try
+                {
+                    NominatimResponse response = JsonUtility.FromJson<NominatimResponse>(request.downloadHandler.text);
+                    string city = response != null && response.address != null
+                        ? BuildCityName(
+                            response.address.city,
+                            response.address.town,
+                            response.address.village,
+                            response.address.municipality,
+                            response.address.state,
+                            response.address.country)
+                        : string.Empty;
+
+                    if (string.IsNullOrWhiteSpace(city) && response != null)
+                    {
+                        city = response.display_name;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(city))
+                    {
+                        CityName = city;
+                        DiagnosticLog.Add("Geocode", "City: " + city);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    DiagnosticLog.Add("Geocode", "Parse failed: " + exception.Message);
+                }
+            }
+
+            _geocodeRoutine = null;
+        }
+
+        private static string BuildCityName(params string[] parts)
+        {
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(parts[i]))
+                {
+                    return parts[i].Trim();
+                }
+            }
+
+            return string.Empty;
+        }
+
+        public bool CalibrateNorth()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
             if (!_hasCompass)
             {
-                return;
+                LastError = "Compass unavailable. Move the phone in a figure-8, then calibrate again.";
+                DiagnosticLog.Add("Compass", "Calibration failed: " + LastError);
+                return false;
             }
 
-            float yaw = GetCameraYaw();
-            _northOffset = Mathf.DeltaAngle(yaw, _compassHeading);
+            _northOffset = Mathf.DeltaAngle(GetCameraYaw(), RawHeading);
             _northCalibrated = true;
+            TrueHeading = ApplyNorthOffset(RawHeading);
+            Status = "North calibrated. Heading " +
+                     Mathf.RoundToInt(TrueHeading).ToString(CultureInfo.InvariantCulture) +
+                     "°, offset " + FormatSignedDegrees(_northOffset);
+            DiagnosticLog.Add("Compass", Status);
+            return true;
+#else
+            _northCalibrated = true;
+            _northOffset = 0f;
+            RawHeading = 0f;
+            TrueHeading = ApplyNorthOffset(0f);
+            Status = "North calibrated in Editor (offset 0°)";
+            DiagnosticLog.Add("Compass", Status);
+            return true;
+#endif
         }
 
-        public void SetMockPosition(double latitude, double longitude)
+        private static string FormatSignedDegrees(float degrees)
         {
-            _settings ??= new AppSettings();
-            _settings.mockGps = true;
-            _settings.mockWalk = false;
-            _settings.useFixedMockPosition = true;
-            _settings.mockLatitude = latitude;
-            _settings.mockLongitude = longitude;
-            _mockLatitude = latitude;
-            _mockLongitude = longitude;
-            IsMock = true;
-            HasFix = true;
-            AccuracyMeters = 3f;
-            Latitude = latitude;
-            Longitude = longitude;
-            Status = "MOCK fixed position";
-        }
-
-        private void Update()
-        {
-            if (!IsRunning)
-            {
-                return;
-            }
-
-            if (IsMock)
-            {
-                UpdateMock(Time.deltaTime);
-            }
-
-            UpdateHeading();
-        }
-
-        private void UpdateHeading()
-        {
-            float yaw = GetCameraYaw();
-
-            if (!_northCalibrated && _hasCompass)
-            {
-                CalibrateFromCompass();
-            }
-
-            TrueHeading = GeoMath.NormalizeHeading(yaw + _northOffset);
-            HasHeading = _northCalibrated;
+            float rounded = Mathf.RoundToInt(degrees);
+            string sign = rounded >= 0f ? "+" : "-";
+            return sign + Mathf.Abs(rounded).ToString(CultureInfo.InvariantCulture) + "°";
         }
 
         private float GetCameraYaw()
@@ -191,421 +682,89 @@ namespace GlassGuide
             return _cameraYawProvider != null ? _cameraYawProvider() : 0f;
         }
 
-        private void StartMock()
+        public void OpenAppSettings()
         {
-            IsMock = true;
-            HasFix = true;
-            AccuracyMeters = 3f;
-            _northCalibrated = true;
-            _northOffset = 0f;
-            _mockAccumulator = 0f;
-
-            if (_settings.useFixedMockPosition)
-            {
-                _mockLatitude = _settings.mockLatitude;
-                _mockLongitude = _settings.mockLongitude;
-                Status = "MOCK fixed position";
-            }
-            else if (_settings.mockWalk && _mockRoute != null && _mockRoute.Count > 0)
-            {
-                Waypoint first = _mockRoute.GetWaypoint(0);
-                double startDistance = Math.Max(5f, _settings.mockStartDistanceMeters);
-                (double startLatitude, double startLongitude) =
-                    GeoMath.DestinationPoint(first.latitude, first.longitude, 180.0, startDistance);
-                _mockLatitude = startLatitude;
-                _mockLongitude = startLongitude;
-                _mockIndex = 0;
-                Status = "MOCK walking route";
-            }
-            else if (_mockRoute != null && _mockRoute.Count > 0)
-            {
-                Waypoint first = _mockRoute.GetWaypoint(0);
-                _mockLatitude = first.latitude;
-                _mockLongitude = first.longitude;
-                _mockIndex = 0;
-                Status = "MOCK route start";
-            }
-            else
-            {
-                _mockLatitude = 42.6954;
-                _mockLongitude = 23.3255;
-                Status = "MOCK default position";
-            }
-
-            Latitude = _mockLatitude;
-            Longitude = _mockLongitude;
-        }
-
-        private void UpdateMock(float deltaTime)
-        {
-            if (!_settings.mockWalk || _mockRoute == null || _mockRoute.Count == 0)
-            {
-                return;
-            }
-
-            _mockAccumulator += deltaTime;
-            if (_mockAccumulator < 0.1f)
-            {
-                return;
-            }
-
-            float elapsed = _mockAccumulator;
-            _mockAccumulator = 0f;
-
-            Waypoint target = _mockRoute.GetWaypoint(_mockIndex);
-            if (target == null)
-            {
-                return;
-            }
-
-            double distance = GeoMath.HaversineDistance(
-                _mockLatitude,
-                _mockLongitude,
-                target.latitude,
-                target.longitude);
-
-            if (distance <= 1.0)
-            {
-                _mockIndex++;
-                if (_mockIndex >= _mockRoute.Count)
-                {
-                    _mockIndex = _mockRoute.Count - 1;
-                }
-
-                return;
-            }
-
-            double step = Math.Max(0.05, _settings.mockWalkSpeed * elapsed);
-            if (step >= distance)
-            {
-                _mockLatitude = target.latitude;
-                _mockLongitude = target.longitude;
-            }
-            else
-            {
-                double bearing = GeoMath.InitialBearing(
-                    _mockLatitude,
-                    _mockLongitude,
-                    target.latitude,
-                    target.longitude);
-                (double nextLatitude, double nextLongitude) =
-                    GeoMath.DestinationPoint(_mockLatitude, _mockLongitude, bearing, step);
-                _mockLatitude = nextLatitude;
-                _mockLongitude = nextLongitude;
-            }
-
-            Latitude = _mockLatitude;
-            Longitude = _mockLongitude;
-            AccuracyMeters = 3f;
-        }
-
 #if UNITY_ANDROID && !UNITY_EDITOR
-        private IEnumerator StartAndroid()
-        {
-            Status = "Requesting location permission...";
-
-            if (!HasLocationPermission())
-            {
-                Permission.RequestUserPermission(Permission.FineLocation);
-                Permission.RequestUserPermission(Permission.CoarseLocation);
-
-                float deadline = Time.realtimeSinceStartup + 30f;
-                while (!HasLocationPermission() && Time.realtimeSinceStartup < deadline)
-                {
-                    yield return null;
-                }
-            }
-
-            if (!HasLocationPermission())
-            {
-                LastError = "Location permission was not granted.";
-                Status = "Location permission denied";
-                _startRoutine = null;
-
-                if (_settings.fallbackToMockOnGpsFailure)
-                {
-                    StartMock();
-                }
-                else
-                {
-                    IsRunning = false;
-                }
-
-                yield break;
-            }
-
-            if (!TryStartNative())
-            {
-                _startRoutine = null;
-                if (_settings.fallbackToMockOnGpsFailure)
-                {
-                    StartMock();
-                }
-                else
-                {
-                    IsRunning = false;
-                }
-
-                yield break;
-            }
-
-            _startRoutine = null;
-        }
-
-        private static bool HasLocationPermission()
-        {
-            return Permission.HasUserAuthorizedPermission(Permission.FineLocation) ||
-                   Permission.HasUserAuthorizedPermission(Permission.CoarseLocation);
-        }
-
-        private bool TryStartNative()
-        {
             try
             {
-                using (AndroidJavaClass playerClass = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-                using (AndroidJavaObject activity = playerClass.GetStatic<AndroidJavaObject>("currentActivity"))
+                using (AndroidJavaClass player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
                 {
-                    _locationManager = activity.Call<AndroidJavaObject>("getSystemService", "location");
-                    if (_locationManager == null)
+                    AndroidJavaObject activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                    using (AndroidJavaObject intent = new AndroidJavaObject(
+                               "android.content.Intent",
+                               "android.settings.APPLICATION_DETAILS_SETTINGS"))
                     {
-                        LastError = "LocationManager is unavailable.";
-                        Status = "GPS unavailable";
-                        return false;
+                        AndroidJavaClass uriClass = new AndroidJavaClass("android.net.Uri");
+                        AndroidJavaObject uri = uriClass.CallStatic<AndroidJavaObject>("parse", "package:" + Application.identifier);
+                        intent.Call<AndroidJavaObject>("setData", uri);
+                        activity.Call("startActivity", intent);
                     }
-
-                    string provider = null;
-                    if (_locationManager.Call<bool>("isProviderEnabled", "gps"))
-                    {
-                        provider = "gps";
-                    }
-                    else if (_locationManager.Call<bool>("isProviderEnabled", "network"))
-                    {
-                        provider = "network";
-                    }
-
-                    if (provider == null)
-                    {
-                        LastError = "No location provider is enabled.";
-                        Status = "No location provider";
-                        return false;
-                    }
-
-                    _locationListener = new LocationListenerProxy(this);
-
-                    using (AndroidJavaObject lastKnown = _locationManager.Call<AndroidJavaObject>(
-                               "getLastKnownLocation",
-                               provider))
-                    {
-                        if (lastKnown != null)
-                        {
-                            ApplyAndroidLocation(lastKnown);
-                        }
-                    }
-
-                    using (AndroidJavaClass looperClass = new AndroidJavaClass("android.os.Looper"))
-                    using (AndroidJavaObject looper = looperClass.CallStatic<AndroidJavaObject>("getMainLooper"))
-                    {
-                        _locationManager.Call(
-                            "requestLocationUpdates",
-                            provider,
-                            1000L,
-                            1.0f,
-                            _locationListener,
-                            looper);
-                    }
-
-                    StartCompass(activity);
                 }
 
-                Status = "GPS started";
-                return true;
+                DiagnosticLog.Add("Permission", "Opened Android app settings.");
             }
             catch (Exception exception)
             {
-                LastError = exception.Message;
-                Status = "GPS failed";
-                Debug.LogWarning("[GlassGuide] GPS start failed: " + exception);
-                return false;
+                DiagnosticLog.Add("Permission", "Could not open app settings: " + exception.Message);
             }
+#else
+            DiagnosticLog.Add("Permission", "App settings only available on Android.");
+#endif
         }
 
-        private void StartCompass(AndroidJavaObject activity)
+        private void Fail(string reason)
         {
-            try
-            {
-                _sensorManager = activity.Call<AndroidJavaObject>("getSystemService", "sensor");
-                if (_sensorManager == null)
-                {
-                    Status = "GPS started (no compass)";
-                    return;
-                }
-
-                // Sensor.TYPE_ROTATION_VECTOR = 11, TYPE_GEOMAGNETIC_ROTATION_VECTOR = 20.
-                _rotationSensor = _sensorManager.Call<AndroidJavaObject>("getDefaultSensor", 11);
-                if (_rotationSensor == null)
-                {
-                    _rotationSensor = _sensorManager.Call<AndroidJavaObject>("getDefaultSensor", 20);
-                }
-
-                if (_rotationSensor == null)
-                {
-                    Status = "GPS started (no compass)";
-                    return;
-                }
-
-                _sensorListener = new SensorListenerProxy(this);
-                _sensorManagerClass = new AndroidJavaClass("android.hardware.SensorManager");
-                _sensorManager.Call<bool>("registerListener", _sensorListener, _rotationSensor, 1);
-            }
-            catch (Exception exception)
-            {
-                Debug.LogWarning("[GlassGuide] Compass start failed: " + exception.Message);
-                Status = "GPS started (compass error)";
-            }
+            IsRunning = false;
+            IsFailed = true;
+            LastError = reason;
+            Status = reason;
+            DiagnosticLog.Add("Location", "FAILED: " + reason);
         }
 
-        private void ApplyAndroidLocation(AndroidJavaObject location)
+#if UNITY_EDITOR
+        public void SetMockPosition(double latitude, double longitude)
         {
-            try
-            {
-                Latitude = location.Call<double>("getLatitude");
-                Longitude = location.Call<double>("getLongitude");
-                float accuracy = location.Call<float>("getAccuracy");
-                AccuracyMeters = accuracy > 0f ? accuracy : 999f;
-                HasFix = true;
-
-                if (!IsMock)
-                {
-                    Status = "GPS fix";
-                }
-            }
-            catch (Exception exception)
-            {
-                LastError = exception.Message;
-                Debug.LogWarning("[GlassGuide] Could not read location: " + exception.Message);
-            }
-        }
-
-        private void HandleRotationVector(float[] values)
-        {
-            if (values == null || values.Length < 3)
-            {
-                return;
-            }
-
-            try
-            {
-                _sensorManagerClass.CallStatic("getRotationMatrixFromVector", _rotationMatrix, values);
-                _sensorManagerClass.CallStatic("getOrientation", _rotationMatrix, _orientation);
-
-                float heading = GeoMath.NormalizeHeading(_orientation[0] * Mathf.Rad2Deg);
-                if (!_hasCompass)
-                {
-                    _compassHeading = heading;
-                    _hasCompass = true;
-                }
-                else
-                {
-                    _compassHeading = Mathf.LerpAngle(_compassHeading, heading, 0.2f);
-                }
-            }
-            catch (Exception exception)
-            {
-                Debug.LogWarning("[GlassGuide] Compass read failed: " + exception.Message);
-            }
-        }
-
-        private void StopNative()
-        {
-            try
-            {
-                if (_locationManager != null && _locationListener != null)
-                {
-                    _locationManager.Call("removeUpdates", _locationListener);
-                }
-            }
-            catch (Exception exception)
-            {
-                Debug.LogWarning("[GlassGuide] Could not stop location updates: " + exception.Message);
-            }
-
-            try
-            {
-                if (_sensorManager != null && _sensorListener != null)
-                {
-                    _sensorManager.Call("unregisterListener", _sensorListener);
-                }
-            }
-            catch (Exception exception)
-            {
-                Debug.LogWarning("[GlassGuide] Could not stop compass: " + exception.Message);
-            }
-
-            _locationListener?.Dispose();
-            _locationListener = null;
-            _locationManager?.Dispose();
-            _locationManager = null;
-            _sensorListener?.Dispose();
-            _sensorListener = null;
-            _sensorManager?.Dispose();
-            _sensorManager = null;
-            _rotationSensor?.Dispose();
-            _rotationSensor = null;
-            _sensorManagerClass?.Dispose();
-            _sensorManagerClass = null;
-        }
-
-        private sealed class LocationListenerProxy : AndroidJavaProxy
-        {
-            private readonly GpsService _owner;
-
-            public LocationListenerProxy(GpsService owner) : base("android.location.LocationListener")
-            {
-                _owner = owner;
-            }
-
-            public void onLocationChanged(AndroidJavaObject location)
-            {
-                _owner.ApplyAndroidLocation(location);
-            }
-
-            public void onStatusChanged(string provider, int status, AndroidJavaObject extras)
-            {
-            }
-
-            public void onProviderEnabled(string provider)
-            {
-            }
-
-            public void onProviderDisabled(string provider)
-            {
-            }
-        }
-
-        private sealed class SensorListenerProxy : AndroidJavaProxy
-        {
-            private readonly GpsService _owner;
-
-            public SensorListenerProxy(GpsService owner) : base("android.hardware.SensorEventListener")
-            {
-                _owner = owner;
-            }
-
-            public void onSensorChanged(AndroidJavaObject sensorEvent)
-            {
-                float[] values = sensorEvent.Get<float[]>("values");
-                _owner.HandleRotationVector(values);
-            }
-
-            public void onAccuracyChanged(AndroidJavaObject sensor, int accuracy)
-            {
-            }
+            _settings = _settings ?? new AppSettings();
+            _settings.mockGps = true;
+            _settings.useFixedMockPosition = true;
+            _settings.mockLatitude = latitude;
+            _settings.mockLongitude = longitude;
+            IsMock = true;
+            ApplyLocation(latitude, longitude, 3f, "Editor mock", true);
+            DiagnosticLog.Add("Editor", "Manual mock position set (Editor only).");
         }
 #endif
 
         private void OnDestroy()
         {
-            StopService();
+            if (_startRoutine != null)
+            {
+                StopCoroutine(_startRoutine);
+            }
+
+            if (_geocodeRoutine != null)
+            {
+                StopCoroutine(_geocodeRoutine);
+            }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (_fusedHelper != null)
+            {
+                try
+                {
+                    _fusedHelper.Call("removeLocationUpdates");
+                }
+                catch (Exception)
+                {
+                    // The helper may already be gone during shutdown.
+                }
+
+                _fusedHelper.Dispose();
+                _fusedHelper = null;
+            }
+
+            Input.location.Stop();
+#endif
         }
     }
 }

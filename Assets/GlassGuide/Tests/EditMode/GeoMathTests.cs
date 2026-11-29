@@ -11,7 +11,7 @@ namespace GlassGuide.Tests.EditMode
         [Test]
         public void HaversineDistance_SamePoint_ReturnsZero()
         {
-            double distance = GeoMath.HaversineDistance(42.6954, 23.3255, 42.6954, 23.3255);
+            double distance = GeoMath.HaversineDistance(10.1000, 20.1000, 10.1000, 20.1000);
             Assert.AreEqual(0.0, distance, 0.001);
         }
 
@@ -54,8 +54,8 @@ namespace GlassGuide.Tests.EditMode
         [Test]
         public void InitialBearing_SymmetricPoints_AreReciprocal()
         {
-            double bearingAB = GeoMath.InitialBearing(42.6954, 23.3255, 42.6986, 23.3217);
-            double bearingBA = GeoMath.InitialBearing(42.6986, 23.3217, 42.6954, 23.3255);
+            double bearingAB = GeoMath.InitialBearing(10.1000, 20.1000, 10.1032, 20.0962);
+            double bearingBA = GeoMath.InitialBearing(10.1032, 20.0962, 10.1000, 20.1000);
 
             double reciprocal = GeoMath.NormalizeHeading(bearingAB + 180.0);
             Assert.AreEqual(reciprocal, bearingBA, DegreesTolerance);
@@ -64,10 +64,10 @@ namespace GlassGuide.Tests.EditMode
         [Test]
         public void OffsetMeters_LocalEastNorth_MatchHaversine()
         {
-            double originLat = 42.6954;
-            double originLon = 23.3255;
-            double targetLat = 42.6986;
-            double targetLon = 23.3217;
+            double originLat = 10.1000;
+            double originLon = 20.1000;
+            double targetLat = 10.1032;
+            double targetLon = 20.0962;
 
             GeoMath.EastNorth offset = GeoMath.OffsetMeters(originLat, originLon, targetLat, targetLon);
             double haversine = GeoMath.HaversineDistance(originLat, originLon, targetLat, targetLon);
@@ -96,8 +96,8 @@ namespace GlassGuide.Tests.EditMode
         [Test]
         public void DestinationPoint_CircularTrip_ReturnsToOrigin()
         {
-            double lat = 42.6954;
-            double lon = 23.3255;
+            double lat = 10.1000;
+            double lon = 20.1000;
             double bearing = 45.0;
             double distance = 1000.0;
 
