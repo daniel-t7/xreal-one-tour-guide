@@ -45,12 +45,12 @@ All generated sprites (`GetRoundedSprite`, `GetCircleSprite`) are created in mem
 3. **Modal** (sort 30) — startup, settings, diagnostics and landmark list, with scrim and raycast target.
 4. **Toast** (sort 40) — non-blocking messages.
 
-Each canvas has a `SafeArea` root updated on resolution change, so notches and landscape insets apply to every layer. Only the modal canvas has a `GraphicRaycaster`; live text changes cannot steal touches.
+Each canvas has a `SafeArea` root updated when the resolution or safe area changes, so notches and landscape insets apply to every layer. Every canvas has a `GraphicRaycaster`, while labels, chips and icons keep `raycastTarget = false`, so live text changes cannot steal touches. The Diagnostics report includes an EventSystem/input-module check, raycaster count, active screen and safe-area values for on-device UI verification.
 
 ## Screen layouts
 
 ### Startup / loading
-A centered card replaces the old raw step dump. It has a brand icon, large title, one-line subtitle, version chip, animated spinner and eight compact step rows. Each row shows a state icon, label + detail, and a small `Done/Active/Failed/Skipped · Ns` chip. Failure replaces the spinner with a plain-language message and an "Open app settings" action. The modal closes as soon as the location stage finishes; Wikipedia landmark loading continues in the background and cannot block Settings or Diagnostics.
+A centered card replaces the old raw step dump. It has a brand icon, large title, one-line subtitle, version chip, animated spinner and eight compact step rows. Each row shows a state icon, label + detail, and a small `Done/Active/Failed/Skipped · Ns` chip. Failure replaces the spinner with a plain-language message plus "Retry" and "Open settings" actions; retry restarts the location checks without rebuilding the app. The modal closes as soon as the location stage finishes; Wikipedia landmark loading continues in the background and cannot block Settings or Diagnostics.
 
 ### Navigation
 The bottom hero card has a large destination line, a very large distance readout, a ringed arrow on the right and a status chip. The arrow rotates with damped interpolation toward the user-relative bearing; behind-target states turn amber and say so. The minimap sits below the compass card on phones and is hidden on glasses. A fixed vertical stack above the hero keeps the four actions, error chip and landmark info card separated by one grid gap, so nothing overlaps the hero. On phones, reaching a waypoint shows a compact arrival card above the info card; glasses instead use the world-space `InfoPanel`.

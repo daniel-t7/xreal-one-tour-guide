@@ -2,7 +2,7 @@
 
 GlassGuide is a Unity Android tour-guide prototype that runs as a phone navigation app and as a sparse XREAL glasses HUD. It finds **real** nearby places with Wikipedia GeoSearch, lets the user pick one, and guides them with a head/compass-relative arrow, minimap, text and TTS narration. No destination or landmark is invented.
 
-> Status: the UI and build pipeline are implemented and a real Unity `BuildPipeline.BuildPlayer` build was verified. Installation, live GPS/compass, TTS and XREAL glasses behavior have **not** been verified on a device by the maintainer. See `FINAL_REPORT.md`, `APK_VERIFICATION.md` and `docs/DIAGNOSIS.md` for build evidence.
+> Status: the UI and build pipeline are implemented and a real Unity `BuildPipeline.BuildPlayer` build was verified. Installation, live GPS/compass, TTS and XREAL glasses behavior have **not** been verified on a device by the maintainer. See `docs/UI_DIAGNOSTIC.md`, `docs/FINAL_REPORT.md` and `docs/APK_VERIFICATION.md` for diagnostic and build evidence.
 
 ## Requirements
 
@@ -72,6 +72,7 @@ The **only** supported build path is `GlassGuide/Build Android APK` in the Unity
 - `Assets/GlassGuide/Runtime/ConnectionProcess.cs` — visible startup step state machine.
 - `Assets/GlassGuide/Editor/BuildScript.cs` — the supported APK build entry point.
 - `docs/UI_DESIGN.md` — visual system notes.
+- `docs/UI_DIAGNOSTIC.md` — UI findings, fixes and device verification checklist.
 
 Local secrets/device overrides (`glassguide.llm.json`, `glassguide.config.json`), APKs, Unity-generated folders and the XREAL SDK tarball are intentionally gitignored.
 

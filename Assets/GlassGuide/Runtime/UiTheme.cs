@@ -462,6 +462,9 @@ namespace GlassGuide
         public bool restyleButton;
         public UiMeasure widthMeasure = UiMeasure.None;
         public UiMeasure heightMeasure = UiMeasure.None;
+        public float autoSizeMinScale = 0.72f;
+        public float autoSizeMaxScale = 1.25f;
+        public bool autoSizeUsesAbsoluteRange;
 
         public void Apply()
         {
@@ -477,7 +480,17 @@ namespace GlassGuide
                     label.color = UiTheme.Tint(labelTint);
                 }
 
-                label.fontSize = UiTheme.Type(typeRole);
+                float typeSize = UiTheme.Type(typeRole);
+                if (label.enableAutoSizing && !autoSizeUsesAbsoluteRange)
+                {
+                    // TMP clamps fontSize to this range; keep it in sync with
+                    // the current text-size setting instead of the size at
+                    // creation time.
+                    label.fontSizeMin = typeSize * autoSizeMinScale;
+                    label.fontSizeMax = typeSize * autoSizeMaxScale;
+                }
+
+                label.fontSize = typeSize;
                 label.lineSpacing = UiTheme.LineSpacing(typeRole);
                 label.fontStyle = UiTheme.Style(typeRole);
             }

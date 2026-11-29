@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace GlassGuide
@@ -108,6 +109,8 @@ namespace GlassGuide
         private Action<PoiResult> _poiSelected;
         private Action _landmarksRefresh;
         private Action<int> _landmarksRadiusRefresh;
+        private Action _landmarksRedetect;
+        private Action _startupRetry;
         private bool _autoOpenPicker;
         private bool _landmarksDataReady;
 
@@ -125,6 +128,8 @@ namespace GlassGuide
         private RectTransform _actionBar;
         private int _lastScreenWidth;
         private int _lastScreenHeight;
+        private Rect _lastSafeArea;
+        private bool _safeAreaInitialized;
 
         private UiCard _headerCard;
         private TextMeshProUGUI _statusText;
@@ -155,6 +160,7 @@ namespace GlassGuide
         private UiCard _connectionCard;
         private UiSpinnerGraphic _spinner;
         private UiChip _failureChip;
+        private Button _connectionRetryButton;
         private Button _connectionOpenSettingsButton;
         private bool _locationReadyNotified;
         private readonly StepRow[] _stepRows = new StepRow[8];
@@ -174,6 +180,7 @@ namespace GlassGuide
         private GameObject _diagnosticsPanel;
         private UiCard _diagnosticsCard;
         private TextMeshProUGUI _diagnosticsText;
+        private RectTransform _diagnosticsContent;
         private float _nextDiagnosticsUpdate;
         private string _lastDiagnosticsReport = string.Empty;
 
@@ -245,7 +252,8 @@ namespace GlassGuide
                 return;
             }
 
-            if (Screen.width != _lastScreenWidth || Screen.height != _lastScreenHeight)
+            if (Screen.width != _lastScreenWidth || Screen.height != _lastScreenHeight ||
+                !_safeAreaInitialized || Screen.safeArea != _lastSafeArea)
             {
                 ApplySafeArea();
             }
@@ -265,7 +273,7 @@ namespace GlassGuide
                 if (report != _lastDiagnosticsReport)
                 {
                     _lastDiagnosticsReport = report;
-                    _diagnosticsText.SetText(report);
+                    SetDiagnosticsText(report);
                 }
             }
         }
@@ -315,6 +323,8 @@ namespace GlassGuide
             _lastScreenHeight = Screen.height;
 
             Rect safe = Screen.safeArea;
+            _lastSafeArea = safe;
+            _safeAreaInitialized = true;
             Vector2 min = new Vector2(safe.xMin / Screen.width, safe.yMin / Screen.height);
             Vector2 max = new Vector2(safe.xMax / Screen.width, safe.yMax / Screen.height);
             ApplySafeAreaTo(_safeRoot, min, max);
@@ -632,12 +642,27 @@ namespace GlassGuide
             UiFactory.Stretch(_failureChip.Root);
             failureRoot.SetActive(false);
 
-            _connectionOpenSettingsButton = UiFactory.CreateButton(
-                _connectionCard.Root, "OpenSettings", "Open app settings",
+            _connectionRetryButton = UiFactory.CreateButton(
+                _connectionCard.Root, "RetryStartup", "Retry",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, UiTheme.Space(4f)),
+                new Vector2(-UiTheme.Space(15f), UiTheme.Space(4f)),
                 new Vector2(UiTheme.Space(28f), UiTheme.Measure(UiMeasure.TouchTarget)),
-                () => _gps.OpenAppSettings(), UiButtonStyle.Primary, UiIcon.Settings);
+                () =>
+                {
+                    if (_startupRetry != null)
+                    {
+                        _startupRetry();
+                        ShowToast("Restarting connection checks…");
+                    }
+                }, UiButtonStyle.Primary, UiIcon.Refresh);
+            _connectionRetryButton.gameObject.SetActive(false);
+
+            _connectionOpenSettingsButton = UiFactory.CreateButton(
+                _connectionCard.Root, "OpenSettings", "Open settings",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
+                new Vector2(UiTheme.Space(15f), UiTheme.Space(4f)),
+                new Vector2(UiTheme.Space(28f), UiTheme.Measure(UiMeasure.TouchTarget)),
+                () => _gps.OpenAppSettings(), UiButtonStyle.Secondary, UiIcon.Settings);
             _connectionOpenSettingsButton.gameObject.SetActive(false);
         }
 
@@ -691,7 +716,12 @@ namespace GlassGuide
                 _failureChip.SetText(HumanError(_connection.FailureReason));
                 _failureChip.Root.parent.gameObject.SetActive(true);
                 _spinner.gameObject.SetActive(false);
-                _connectionOpenSettingsButton.gameObject.SetActive(_gps != null && _gps.IsPermissionDenied);
+                if (_connectionRetryButton != null)
+                {
+                    _connectionRetryButton.gameObject.SetActive(true);
+                }
+
+                _connectionOpenSettingsButton.gameObject.SetActive(_gps != null);
                 return;
             }
 
@@ -706,6 +736,11 @@ namespace GlassGuide
             SetScreen(PrimaryScreen.Connecting);
             _failureChip.Root.parent.gameObject.SetActive(false);
             _connectionOpenSettingsButton.gameObject.SetActive(false);
+            if (_connectionRetryButton != null)
+            {
+                _connectionRetryButton.gameObject.SetActive(false);
+            }
+
             _spinner.gameObject.SetActive(true);
             if (!UiTheme.ReduceMotion)
             {
@@ -956,6 +991,13 @@ namespace GlassGuide
         /// <summary>Exactly one primary screen is active at a time.</summary>
         private void SetScreen(PrimaryScreen screen, bool force = false)
         {
+            if (_autoOpenPicker && _landmarksDataReady && screen == PrimaryScreen.Navigation &&
+                _screen != PrimaryScreen.Landmarks)
+            {
+                _autoOpenPicker = false;
+                screen = PrimaryScreen.Landmarks;
+            }
+
             if (!force && _screen == screen)
             {
                 return;
@@ -1087,8 +1129,16 @@ namespace GlassGuide
             {
                 new ActionDefinition("Re-detect", UiIcon.Refresh, () =>
                 {
-                    _gps.RequestLocationRefresh();
-                    _landmarksRefresh?.Invoke();
+                    if (_landmarksRedetect != null)
+                    {
+                        _landmarksRedetect();
+                    }
+                    else
+                    {
+                        _gps.RequestLocationRefresh();
+                        _landmarksRefresh?.Invoke();
+                    }
+
                     ShowToast("Re-detecting location and landmarks…");
                 }),
                 new ActionDefinition("Diagnostics", UiIcon.Info, OpenDiagnosticsPanel),
@@ -1140,12 +1190,13 @@ namespace GlassGuide
             Button[] buttons = new Button[options.Length];
             for (int i = 0; i < options.Length; i++)
             {
+                int capturedIndex = i;
                 float x = -((UiTheme.Layout.ModalWidth - UiTheme.Space(8f)) * 0.5f) + width * 0.5f +
                           i * (width + gap);
                 buttons[i] = UiFactory.CreateButton(content, label + "_" + options[i], options[i],
                     new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                     new Vector2(x, -y), new Vector2(width, UiTheme.Measure(UiMeasure.TouchTarget)),
-                    () => onSelected(i), UiButtonStyle.Secondary);
+                    () => onSelected(capturedIndex), UiButtonStyle.Secondary);
             }
 
             y += UiTheme.Measure(UiMeasure.TouchTarget) + UiTheme.Space(2f);
@@ -1177,7 +1228,11 @@ namespace GlassGuide
 
         private void SetBoolSetting(string name, bool value)
         {
-            if (name == "unitsKm") _settings.unitsKm = value;
+            if (name == "unitsKm")
+            {
+                _settings.unitsKm = value;
+                RebuildLandmarkPanel();
+            }
             else if (name == "muteAudio") _settings.muteAudio = value;
             else if (name == "reduceMotion") _settings.reduceMotion = value;
             NotifySettingsChanged();
@@ -1311,25 +1366,23 @@ namespace GlassGuide
                 UiButtonStyle.Icon, UiIcon.Close);
 
             RectTransform viewport;
-            RectTransform content;
             UiFactory.CreateScrollView(
                 _diagnosticsCard.Content, "Report Scroll",
                 new Vector2(UiTheme.Layout.ModalWidth - UiTheme.Space(8f), UiTheme.Layout.ModalHeight - UiTheme.Space(26f)),
-                out viewport, out content);
+                out viewport, out _diagnosticsContent);
             UiFactory.SetRect(viewport,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -UiTheme.Space(14f)),
                 new Vector2(-UiTheme.Space(4f), UiTheme.Layout.ModalHeight - UiTheme.Space(20f)));
 
             _diagnosticsText = UiFactory.CreateLabel(
-                content, "Report", string.Empty, UiTypeRole.Meta,
+                _diagnosticsContent, "Report", string.Empty, UiTypeRole.Meta,
                 UiTint.TextSecondary, TextAlignmentOptions.TopLeft);
             _diagnosticsText.enableAutoSizing = false;
             _diagnosticsText.overflowMode = TextOverflowModes.Overflow;
             UiFactory.SetRect(_diagnosticsText.rectTransform,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
                 Vector2.zero, new Vector2(-UiTheme.Space(2f), UiTheme.Space(220f)));
-            content.sizeDelta = new Vector2(0f, UiTheme.Space(220f));
 
             UiFactory.CreateButton(_diagnosticsCard.Root, "CopyReport", "Copy report",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
@@ -1345,7 +1398,27 @@ namespace GlassGuide
                 UiButtonStyle.Secondary, UiIcon.Close);
 
             _lastDiagnosticsReport = BuildDiagnosticsReport();
-            _diagnosticsText.SetText(_lastDiagnosticsReport);
+            SetDiagnosticsText(_lastDiagnosticsReport);
+        }
+
+        private void SetDiagnosticsText(string report)
+        {
+            if (_diagnosticsText == null)
+            {
+                return;
+            }
+
+            _diagnosticsText.SetText(report);
+            float height = Mathf.Max(UiTheme.Space(220f),
+                _diagnosticsText.preferredHeight + UiTheme.Space(2f));
+            UiFactory.SetRect(_diagnosticsText.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                Vector2.zero, new Vector2(-UiTheme.Space(2f), height));
+
+            if (_diagnosticsContent != null)
+            {
+                _diagnosticsContent.sizeDelta = new Vector2(0f, height);
+            }
         }
 
         private string BuildDiagnosticsReport()
@@ -1393,10 +1466,36 @@ namespace GlassGuide
                               (string.IsNullOrWhiteSpace(_landmarkError)
                                   ? string.Empty
                                   : " · error: " + _landmarkError));
+
+            report.AppendLine();
+            report.AppendLine("UI");
+            EventSystem eventSystem = FindAnyObjectByType<EventSystem>();
+            report.AppendLine("EventSystem: " +
+                              (eventSystem == null ? "missing" : eventSystem.gameObject.name) +
+                              " · module: " +
+                              (eventSystem == null || eventSystem.currentInputModule == null
+                                  ? "none"
+                                  : eventSystem.currentInputModule.GetType().Name));
+            int raycasters = 0;
+            raycasters += HasRaycaster(_hudCanvasObject) ? 1 : 0;
+            raycasters += HasRaycaster(_liveCanvasObject) ? 1 : 0;
+            raycasters += HasRaycaster(_modalCanvasObject) ? 1 : 0;
+            raycasters += HasRaycaster(_toastCanvasObject) ? 1 : 0;
+            report.AppendLine("Canvases: 4 · GraphicRaycaster: " + raycasters + "/4");
+            report.AppendLine("Active screen: " + _screen);
+            report.AppendLine("Safe area: " + Mathf.RoundToInt(Screen.safeArea.x) + "," +
+                              Mathf.RoundToInt(Screen.safeArea.y) + " " +
+                              Mathf.RoundToInt(Screen.safeArea.width) + "x" +
+                              Mathf.RoundToInt(Screen.safeArea.height));
             report.AppendLine();
             report.AppendLine("RECENT EVENTS");
             report.Append(DiagnosticLog.GetReport(60));
             return report.ToString();
+        }
+
+        private static bool HasRaycaster(GameObject canvasObject)
+        {
+            return canvasObject != null && canvasObject.GetComponent<GraphicRaycaster>() != null;
         }
 
         private void CopyReport()
@@ -1413,6 +1512,54 @@ namespace GlassGuide
         public void SetLandmarksRadiusRefreshCallback(Action<int> callback)
         {
             _landmarksRadiusRefresh = callback;
+        }
+
+        public void SetLandmarksRedetectCallback(Action callback)
+        {
+            _landmarksRedetect = callback;
+        }
+
+        public void SetStartupRetryCallback(Action callback)
+        {
+            _startupRetry = callback;
+        }
+
+        public void RefreshSettingsUi()
+        {
+            RefreshSettingsStatus();
+        }
+
+        /// <summary>Clears modal state so a failed startup can be run again.</summary>
+        public void ResetForStartupRetry()
+        {
+            _locationReadyNotified = false;
+            _landmarksDataReady = false;
+            _autoOpenPicker = false;
+            _landmarks = new List<PoiResult>();
+            _landmarkError = null;
+            _curatedRouteName = null;
+            _curatedRouteAction = null;
+            _lastInfoKey = string.Empty;
+            _lastArrivalWaypoint = null;
+
+            if (_connectionPanel != null)
+            {
+                _failureChip.SetText(string.Empty);
+                _failureChip.Root.parent.gameObject.SetActive(false);
+                _connectionOpenSettingsButton.gameObject.SetActive(false);
+                if (_connectionRetryButton != null)
+                {
+                    _connectionRetryButton.gameObject.SetActive(false);
+                }
+            }
+
+            if (_landmarkPanel == null)
+            {
+                BuildLandmarkPanel();
+            }
+
+            RebuildLandmarkPanel();
+            SetScreen(PrimaryScreen.Connecting, true);
         }
 
         public void ShowLandmarks(List<PoiResult> landmarks, Action<PoiResult> onSelected, string errorMessage = null)
@@ -1521,8 +1668,17 @@ namespace GlassGuide
                 AddEmptyAction(1, "Use 10 km radius", () => _landmarksRadiusRefresh?.Invoke(10000));
                 AddEmptyAction(2, "Re-detect location", () =>
                 {
-                    _gps.RequestLocationRefresh();
-                    _landmarksRefresh?.Invoke();
+                    if (_landmarksRedetect != null)
+                    {
+                        _landmarksRedetect();
+                    }
+                    else
+                    {
+                        _gps.RequestLocationRefresh();
+                        _landmarksRefresh?.Invoke();
+                    }
+
+                    ShowToast("Re-detecting location and landmarks…");
                 });
             }
 
@@ -1738,6 +1894,8 @@ namespace GlassGuide
                     ? new Vector2(-UiTheme.Layout.ToastWidth * 0.5f + UiTheme.Space(3f), UiTheme.Space(4f))
                     : new Vector2(0f, UiTheme.Space(14f)));
             }
+
+            RefreshSettingsStatus();
         }
 
         private static void PlaceCenteredModal(RectTransform rect, float heightScale)

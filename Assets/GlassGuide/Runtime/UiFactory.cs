@@ -283,8 +283,9 @@ namespace GlassGuide
             if (autoSize)
             {
                 label.enableAutoSizing = true;
-                label.fontSizeMin = UiTheme.Type(role) * minScale;
-                label.fontSizeMax = UiTheme.Type(role) * maxScale;
+                binder.autoSizeMinScale = minScale;
+                binder.autoSizeMaxScale = maxScale;
+                binder.Apply();
             }
 
             return label;
@@ -314,6 +315,11 @@ namespace GlassGuide
             label.color = color;
             if (autoSize)
             {
+                if (binder != null)
+                {
+                    binder.autoSizeUsesAbsoluteRange = true;
+                }
+
                 label.enableAutoSizing = true;
                 label.fontSizeMin = minFontSize;
                 label.fontSizeMax = maxFontSize;
@@ -399,8 +405,14 @@ namespace GlassGuide
                 TextAlignmentOptions.Center);
             text.textWrappingMode = TextWrappingModes.NoWrap;
             text.enableAutoSizing = true;
-            text.fontSizeMin = UiTheme.Type(labelRole) * 0.82f;
-            text.fontSizeMax = UiTheme.Type(labelRole);
+            UiThemeBinder labelBinder = text.GetComponent<UiThemeBinder>();
+            if (labelBinder != null)
+            {
+                labelBinder.autoSizeMinScale = 0.82f;
+                labelBinder.autoSizeMaxScale = 1f;
+                labelBinder.Apply();
+            }
+
             float padding = UiTheme.Space(1f);
             text.rectTransform.anchorMin = Vector2.zero;
             text.rectTransform.anchorMax = Vector2.one;
@@ -432,8 +444,14 @@ namespace GlassGuide
                 UiTheme.ChipLabelTint(tint), TextAlignmentOptions.Center);
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.enableAutoSizing = true;
-            label.fontSizeMin = UiTheme.Type(role) * 0.82f;
-            label.fontSizeMax = UiTheme.Type(role);
+            UiThemeBinder labelBinder = label.GetComponent<UiThemeBinder>();
+            if (labelBinder != null)
+            {
+                labelBinder.autoSizeMinScale = 0.82f;
+                labelBinder.autoSizeMaxScale = 1f;
+                labelBinder.Apply();
+            }
+
             Stretch(label.rectTransform, UiTheme.Space(0.5f));
             return new UiChip(image.rectTransform, label, imageBinder);
         }

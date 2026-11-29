@@ -47,6 +47,9 @@ namespace GlassGuide
         private double _lastPoiLongitude;
         private bool _hasPoiOrigin;
         private bool _poiRefreshRunning;
+        private bool _redetectRunning;
+        private bool _startupRunning;
+        private bool _landmarkMonitorStarted;
         private GpsService.LocationQuality _lastPoiQuality = GpsService.LocationQuality.Unknown;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -125,9 +128,27 @@ namespace GlassGuide
                     StartCoroutine(RefreshLandmarks(radius, true));
                 }
             });
+            _hud.SetLandmarksRedetectCallback(RequestLandmarkRedetection);
+            _hud.SetStartupRetryCallback(RetryStartup);
 
             _gps.StartService();
+            BeginStartup();
+            yield break;
+        }
 
+        private void BeginStartup()
+        {
+            if (_startupRunning)
+            {
+                return;
+            }
+
+            _startupRunning = true;
+            StartCoroutine(RunStartupSequence());
+        }
+
+        private IEnumerator RunStartupSequence()
+        {
             // Steps 7-8 need the location result and are finished below, so
             // waiting for IsProcessComplete here would deadlock on step 7.
             while (!_connection.IsLocationStageComplete && !_connection.IsProcessFailed)
@@ -138,7 +159,8 @@ namespace GlassGuide
 
             if (_connection.IsProcessFailed)
             {
-                DiagnosticLog.Add("Startup", "Startup stopped with a visible failure.");
+                DiagnosticLog.Add("Startup", "Startup stopped with a visible failure. Retry is available in the overlay.");
+                _startupRunning = false;
                 yield break;
             }
 
@@ -190,6 +212,16 @@ namespace GlassGuide
                         error => poiError = error,
                         force: true));
                     radiusMeters = 10000;
+
+                    // Keep refreshes at the radius that actually produced
+                    // results; otherwise the picker can be wiped by a later
+                    // 5 km search returning nothing.
+                    if (string.IsNullOrWhiteSpace(poiError))
+                    {
+                        _settings.searchRadiusKm = 10f;
+                        _settings.Save();
+                        _hud.RefreshSettingsUi();
+                    }
                 }
 
                 if (string.IsNullOrWhiteSpace(poiError))
@@ -215,12 +247,34 @@ namespace GlassGuide
 
             _hud.ShowLandmarks(landmarks, StartNavigationTo, poiError);
             _connection.MarkRouteReady(landmarks.Count + (curatedRoute != null ? 1 : 0));
-            StartCoroutine(MonitorLandmarks());
+            if (!_landmarkMonitorStarted)
+            {
+                _landmarkMonitorStarted = true;
+                StartCoroutine(MonitorLandmarks());
+            }
 
             if (landmarks.Count == 0 && curatedRoute == null)
             {
                 _hud.ShowMessage("No landmarks found. Increase the radius in Settings, or add a real route.json.");
             }
+
+            _startupRunning = false;
+        }
+
+        public void RetryStartup()
+        {
+            if (_startupRunning || _connection == null || _gps == null)
+            {
+                return;
+            }
+
+            DiagnosticLog.Add("Startup", "Retrying startup checks after user action.");
+            _hud.ResetForStartupRetry();
+            _connection.Initialize(_gps, _settings);
+            _hasPoiOrigin = false;
+            _lastPoiQuality = GpsService.LocationQuality.Unknown;
+            _gps.StartService();
+            BeginStartup();
         }
 
         private DeviceMode ResolveMode(AppSettings settings)
@@ -361,6 +415,67 @@ namespace GlassGuide
             }
         }
 
+        private void RequestLandmarkRedetection()
+        {
+            if (_redetectRunning)
+            {
+                _hud.ShowToast("Location re-detection is already running");
+                return;
+            }
+
+            StartCoroutine(RedetectLocationThenRefresh());
+        }
+
+        private IEnumerator RedetectLocationThenRefresh()
+        {
+            if (_gps == null)
+            {
+                yield break;
+            }
+
+            _redetectRunning = true;
+            bool hadFix = _gps.HasFix;
+            double previousLatitude = hadFix ? _gps.Latitude : 0d;
+            double previousLongitude = hadFix ? _gps.Longitude : 0d;
+            GpsService.LocationQuality previousQuality = _gps.Quality;
+            _gps.RequestLocationRefresh();
+
+            float deadline = Time.realtimeSinceStartup + 20f;
+            bool hasNewFix = false;
+            while (Time.realtimeSinceStartup < deadline)
+            {
+                yield return new WaitForSecondsRealtime(0.5f);
+                if (!_gps.HasFix)
+                {
+                    continue;
+                }
+
+                double moved = hadFix
+                    ? GeoMath.HaversineDistance(previousLatitude, previousLongitude,
+                        _gps.Latitude, _gps.Longitude)
+                    : double.MaxValue;
+                bool qualityImproved = previousQuality == GpsService.LocationQuality.Approximate &&
+                                       _gps.Quality == GpsService.LocationQuality.Precise;
+                if (moved >= 5d || qualityImproved)
+                {
+                    hasNewFix = true;
+                    break;
+                }
+            }
+
+            if (!hasNewFix)
+            {
+                _redetectRunning = false;
+                DiagnosticLog.Add("Landmarks", "Re-detect timed out before a new fix; keeping the current position.");
+                _hud.ShowToast("No new location fix yet; search was not repeated");
+                yield break;
+            }
+
+            DiagnosticLog.Add("Landmarks", "New fix received; refreshing landmarks at the updated position.");
+            yield return RefreshLandmarks(null, true);
+            _redetectRunning = false;
+        }
+
         private IEnumerator RefreshLandmarks(int? radiusOverride = null, bool force = false)
         {
             if (_poiRefreshRunning)
@@ -429,6 +544,13 @@ namespace GlassGuide
             {
                 if (cameras[i] != null)
                 {
+                    cameras[i].enabled = false;
+                    AudioListener listener = cameras[i].GetComponent<AudioListener>();
+                    if (listener != null)
+                    {
+                        listener.enabled = false;
+                    }
+
                     Destroy(cameras[i].gameObject);
                 }
             }
