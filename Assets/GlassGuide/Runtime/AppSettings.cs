@@ -44,7 +44,7 @@ namespace GlassGuide
         // Nearby landmark discovery is the primary way to choose a destination.
         public bool poiEnabled = true;
         public string poiLanguage = "en";
-        public bool llmEnabled = false;
+        public bool llmEnabled = true;
 
         public float panelDistanceMeters = 1.4f;
         public float panelLateralMeters = 0.35f;

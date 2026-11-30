@@ -226,34 +226,40 @@ namespace GlassGuide
                 _infoPanel.Show(waypoint);
             }
 
-            if (_tts != null)
-            {
-                string narration = string.IsNullOrWhiteSpace(waypoint.audioScript)
-                    ? waypoint.text
-                    : waypoint.audioScript;
-                _tts.Enqueue(narration);
-            }
-
             if (_guideLlm != null && _guideLlm.Enabled)
             {
                 string landmarkId = waypoint.id;
                 StartCoroutine(_guideLlm.GenerateGuideText(
                     waypoint.name,
-                    waypoint.latitude,
-                    waypoint.longitude,
+                    waypoint.text,
                     Route != null ? Route.language : _settings.ttsLanguage,
                     generated =>
                     {
-                        if (!string.IsNullOrWhiteSpace(generated) &&
-                            State == GuideState.AtLandmark &&
-                            CurrentWaypoint != null &&
-                            CurrentWaypoint.id == landmarkId)
+                        if (State != GuideState.AtLandmark || CurrentWaypoint == null || CurrentWaypoint.id != landmarkId)
                         {
-                            _infoPanel?.SetBodyText(generated);
-                            _tts?.Enqueue(generated);
+                            return;
                         }
+
+                        string narration = string.IsNullOrWhiteSpace(generated)
+                            ? GetWaypointNarration(waypoint)
+                            : generated.Trim();
+                        waypoint.text = narration;
+                        waypoint.audioScript = narration;
+                        _infoPanel?.SetBodyText(narration);
+                        _tts?.Enqueue(narration);
                     },
-                    error => Debug.LogWarning("[GlassGuide] " + error)));
+                    error =>
+                    {
+                        Debug.LogWarning("[GlassGuide] " + error + " Falling back to Wikipedia text.");
+                        if (State == GuideState.AtLandmark && CurrentWaypoint != null && CurrentWaypoint.id == landmarkId)
+                        {
+                            _tts?.Enqueue(GetWaypointNarration(waypoint));
+                        }
+                    }));
+            }
+            else if (_tts != null)
+            {
+                _tts.Enqueue(GetWaypointNarration(waypoint));
             }
 
             if (_poiService != null && _poiService.Enabled)
@@ -274,6 +280,11 @@ namespace GlassGuide
             }
 
             Debug.Log("[GlassGuide] Arrived at: " + waypoint.name);
+        }
+
+        private static string GetWaypointNarration(Waypoint waypoint)
+        {
+            return string.IsNullOrWhiteSpace(waypoint.audioScript) ? waypoint.text : waypoint.audioScript;
         }
 
         private void UpdateAutoAdvance()

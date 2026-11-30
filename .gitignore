@@ -55,6 +55,9 @@ crashlytics-build.properties
 # Local GlassGuide secrets & device overrides
 glassguide.llm.json
 glassguide.config.json
+.env
+.env.*
+!.env.example
 
 # Large third-party XREAL SDK tarball (>100 MB GitHub limit; keep locally in Packages/)
 Packages/com.xreal.xr.tar.gz

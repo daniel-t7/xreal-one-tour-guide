@@ -8,7 +8,7 @@ Target: Unity 6 Android app for XREAL One, using GPS and head-tracked UI.
 - Do not edit `Packages/` or imported samples.
 - Do not delete `.meta` files.
 - Build the scene hierarchy at runtime from `Bootstrap.cs`; no required Inspector drag-and-drop.
-- No API keys in source. Optional network services stay off by default.
+- No API keys in source or tracked config. Network services activate only when local credentials exist.
 - No per-frame heap allocations in `Update`/`LateUpdate`.
 - Mock GPS is Editor-only (`#if UNITY_EDITOR`); player builds always use real GPS.
 - There is no built-in fallback route. Device builds load only `StreamingAssets/route.json`.
@@ -61,7 +61,7 @@ Files (runtime, in this order):
 11. `Bootstrap.cs` - runtime camera, XR TrackedPoseDriver, EventSystem, services,
     route load, UI construction, app start.
 12. `UiFactory.cs`, `ArrowGraphic.cs`, `FontProvider.cs` - shared UI helpers.
-13. `PoiService.cs`, `GuideLlm.cs` - optional interfaces, disabled by default.
+13. `PoiService.cs`, `GuideLLM.cs` - English Wikipedia landmark discovery and optional OpenRouter summaries.
 
 Assets:
 - `Assets/StreamingAssets/route.json` - user-authored landmark route (template only in Git).
@@ -78,17 +78,18 @@ Verification:
 - [x] No compile errors or warnings from project code.
 - [x] No per-frame allocations in steady-state `Update` loops.
 
-## Phase 2 - Optional enrichment (off by default) [Wired, off by default]
+## Phase 2 - Landmark enrichment and narration [Wired]
 
-- [x] Wikipedia GeoSearch behind `IPoiService`, defaulting to `bg.wikipedia.org`, filtered
+- [x] Wikipedia GeoSearch behind `IPoiService`, defaulting to `en.wikipedia.org`, filtered
   to landmark-like titles, and throttled to at most one request every `MinIntervalSeconds`.
-- [x] `IGuideLlm` behind an interface, disabled unless a local secrets file exists (`glassguide.llm.json` in `Application.persistentDataPath`).
-- [x] Wired into `Bootstrap.cs` and `GuideController.cs` (both off by default via `AppSettings`).
-- [x] Never place keys in source or StreamingAssets committed to the repo.
+- [x] `IGuideLlm` calls OpenRouter Chat Completions with a free model and summarizes the Wikipedia extract only.
+- [x] Unity Editor reads ignored project-root `.env`; Android builds can use a locally provisioned `glassguide.llm.json` in `Application.persistentDataPath`.
+- [x] The same final fact text is shown in phone/glasses UI and narrated once; Wikipedia text is the fallback.
+- [x] Never place keys in source or StreamingAssets committed to the repo. Use a server-side proxy for production builds.
 
 Verification:
-- With both services disabled, the app behaves exactly as Phase 1.
-- With POI enabled, requests are throttled and failures do not block navigation.
+- Without OpenRouter credentials, Wikipedia text is displayed and narrated directly.
+- If OpenRouter fails or returns empty text, the Wikipedia text remains the fallback and navigation continues.
 
 ## Phase 3 - Device validation
 
@@ -100,6 +101,8 @@ Verification:
 - Verify 3DOF head tracking, arrow direction, minimap rotation, geofence arrival,
   TTS queue behavior, and screen readability.
 - Check `adb logcat` for XREAL initialization, permission, and TTS errors.
+
+Current hardware verification: no Android device was attached during the latest code review, so physical phone/XREAL audio playback remains to be confirmed. See `docs/OPENROUTER_AND_AUDIO.md`.
 
 ## Manual verification sequence
 
