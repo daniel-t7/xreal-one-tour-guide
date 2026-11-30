@@ -22,7 +22,8 @@ namespace GlassGuide
         private GuideController _guide;
         private ConnectionProcess _connection;
         private Bootstrap.DeviceMode _deviceMode;
-        private IGlassGuideView _view;
+        private readonly Dictionary<UiDeviceMode, IGlassGuideView> _views =
+            new Dictionary<UiDeviceMode, IGlassGuideView>();
         private Transform _viewParent;
         private Camera _worldCamera;
 
@@ -63,14 +64,63 @@ namespace GlassGuide
             _worldCamera = worldCamera;
             _state.Screen = UiScreen.Connecting;
             _state.Mode = ToUiMode(mode);
-            CreateView(parent, worldCamera);
+            EnsureViews();
         }
 
-        private void CreateView(Transform parent, Camera worldCamera)
+        private void EnsureViews()
         {
-            _view = UiViewFactory.Create(parent, ToUiMode(_deviceMode), worldCamera);
-            _view.CommandRaised += OnCommand;
-            _view.Render(_state);
+            if (_viewParent == null)
+            {
+                return;
+            }
+
+            EnsureView(UiDeviceMode.Phone);
+            if (_deviceMode == Bootstrap.DeviceMode.Glasses)
+            {
+                EnsureView(UiDeviceMode.Glasses);
+            }
+            else
+            {
+                RemoveView(UiDeviceMode.Glasses);
+            }
+        }
+
+        private void EnsureView(UiDeviceMode mode)
+        {
+            if (_views.ContainsKey(mode) || _viewParent == null)
+            {
+                return;
+            }
+
+            IGlassGuideView view = UiViewFactory.Create(_viewParent, mode, _worldCamera);
+            view.CommandRaised += OnCommand;
+            _views.Add(mode, view);
+            view.Render(_state);
+        }
+
+        private void RemoveView(UiDeviceMode mode)
+        {
+            IGlassGuideView view;
+            if (!_views.TryGetValue(mode, out view))
+            {
+                return;
+            }
+
+            view.CommandRaised -= OnCommand;
+            view.Dispose();
+            if (view is MonoBehaviour behaviour && behaviour.gameObject != null)
+            {
+                UnityEngine.Object.Destroy(behaviour.gameObject);
+            }
+            _views.Remove(mode);
+        }
+
+        private void RenderAllViews()
+        {
+            foreach (IGlassGuideView view in _views.Values)
+            {
+                view.Render(_state);
+            }
         }
 
         private static UiDeviceMode ToUiMode(Bootstrap.DeviceMode mode)
@@ -80,41 +130,23 @@ namespace GlassGuide
 
         public void SetMode(Bootstrap.DeviceMode mode)
         {
-            if (_deviceMode == mode)
-            {
-                return;
-            }
-
-            Transform parent = _viewParent;
-            if (parent == null && _view is MonoBehaviour view)
-            {
-                parent = view.transform.parent;
-            }
-            if (parent == null)
-            {
-                return;
-            }
-
-            if (_view != null)
-            {
-                _view.CommandRaised -= OnCommand;
-                _view.Dispose();
-                if (_view is MonoBehaviour oldView)
-                {
-                    UnityEngine.Object.Destroy(oldView.gameObject);
-                }
-            }
-
-            _viewParent = parent;
-            _worldCamera = _worldCamera != null ? _worldCamera : Camera.main;
+            bool changed = _deviceMode != mode;
             _deviceMode = mode;
             _state.Mode = ToUiMode(mode);
-            CreateView(parent, _worldCamera);
+            if (changed && mode == Bootstrap.DeviceMode.Phone)
+            {
+                RemoveView(UiDeviceMode.Glasses);
+            }
+            EnsureViews();
+            if (changed)
+            {
+                RenderAllViews();
+            }
         }
 
         public void Tick()
         {
-            if (_view == null || Time.realtimeSinceStartup < _nextPoll)
+            if (_views.Count == 0 || Time.realtimeSinceStartup < _nextPoll)
             {
                 return;
             }
@@ -122,7 +154,7 @@ namespace GlassGuide
             _nextPoll = Time.realtimeSinceStartup + 0.2f;
             _connection.RefreshElapsedTimes();
             BuildState();
-            _view.Render(_state);
+            RenderAllViews();
         }
 
         private void BuildState()
@@ -209,9 +241,57 @@ namespace GlassGuide
                 _state.Landmarks[offset + i] = new UiLandmark(
                     i,
                     poi.title,
-                    FormatDistance(poi.distanceMeters),
+                    FormatDistance(poi, DistanceToLandmark(poi)),
                     string.IsNullOrEmpty(poi.extract) ? string.Empty : poi.extract);
             }
+        }
+
+        public void SelectNearestLandmarkForGlasses()
+        {
+            if (_deviceMode != Bootstrap.DeviceMode.Glasses || _selectLandmark == null ||
+                _guide == null || _guide.State == GuideState.Navigating || _landmarks.Count == 0)
+            {
+                return;
+            }
+
+            PoiResult nearest = null;
+            double nearestDistance = double.MaxValue;
+            for (int i = 0; i < _landmarks.Count; i++)
+            {
+                double distance = DistanceToLandmark(_landmarks[i]);
+                if (distance < nearestDistance)
+                {
+                    nearest = _landmarks[i];
+                    nearestDistance = distance;
+                }
+            }
+
+            if (nearest == null || nearestDistance <= 0d)
+            {
+                return;
+            }
+
+            _selectLandmark(nearest);
+            _state.Screen = UiScreen.Navigation;
+            ShowToast("Glasses: navigating to " + nearest.title);
+            DiagnosticLog.Add("Glasses", "Auto-selected nearest landmark: " + nearest.title);
+        }
+
+        private double DistanceToLandmark(PoiResult poi)
+        {
+            if (poi == null)
+            {
+                return 0d;
+            }
+
+            if (_gps != null && _gps.HasFix &&
+                (Math.Abs(poi.latitude) > 1e-6d || Math.Abs(poi.longitude) > 1e-6d))
+            {
+                return GeoMath.HaversineDistance(
+                    _gps.Latitude, _gps.Longitude, poi.latitude, poi.longitude);
+            }
+
+            return poi.distanceMeters;
         }
 
         private void BuildNavigationState()
@@ -241,18 +321,24 @@ namespace GlassGuide
             }
         }
 
-        private string FormatDistance(double meters)
+        private string FormatDistance(PoiResult poi, double meters)
         {
+            string prefix = poi != null && poi.distanceApproximate ? "~" : string.Empty;
             if (_settings.unitsKm)
             {
-                return meters >= 1000d
+                return prefix + (meters >= 1000d
                     ? (meters / 1000d).ToString("0.0", CultureInfo.InvariantCulture) + " km"
-                    : Mathf.RoundToInt((float)meters) + " m";
+                    : Mathf.RoundToInt((float)meters) + " m");
             }
             double feet = meters * 3.28084d;
-            return feet >= 5280d
+            return prefix + (feet >= 5280d
                 ? (feet / 5280d).ToString("0.0", CultureInfo.InvariantCulture) + " mi"
-                : Mathf.RoundToInt((float)feet) + " ft";
+                : Mathf.RoundToInt((float)feet) + " ft");
+        }
+
+        private string FormatDistance(double meters)
+        {
+            return FormatDistance(null, meters);
         }
 
         private string BuildReport()
@@ -335,7 +421,10 @@ namespace GlassGuide
         {
             if (!string.IsNullOrEmpty(message))
             {
-                _view?.ShowToast(message);
+                foreach (IGlassGuideView view in _views.Values)
+                {
+                    view.ShowToast(message);
+                }
             }
         }
 
@@ -363,13 +452,13 @@ namespace GlassGuide
 
         private void RenderNow()
         {
-            if (_view == null)
+            if (_views.Count == 0)
             {
                 return;
             }
 
             BuildState();
-            _view.Render(_state);
+            RenderAllViews();
         }
 
         private void OnCommand(UiCommand command)
@@ -465,6 +554,26 @@ namespace GlassGuide
                         ? 1f
                         : _settings.arrowSize < 1.2f ? 1.4f : 0.8f);
                     break;
+                case UiAction.SetUnits:
+                    ApplySetting(() => _settings.unitsKm = command.Index == 1);
+                    break;
+                case UiAction.SetTextSize:
+                    ApplySetting(() => _settings.textSize = Mathf.Clamp(command.Value, 20f, 28f));
+                    break;
+                case UiAction.SetArrowSize:
+                    ApplySetting(() => _settings.arrowSize = Mathf.Clamp(command.Value, 0.8f, 1.4f));
+                    break;
+                case UiAction.SetRadius:
+                {
+                    float radius = Mathf.Clamp(command.Value, 1f, 10f);
+                    _settings.searchRadiusKm = radius;
+                    SettingsChangedCallback?.Invoke(_settings);
+                    RefreshLandmarksRadiusCallback?.Invoke(Mathf.RoundToInt(radius * 1000f));
+                    break;
+                }
+                case UiAction.SetInfoDetail:
+                    ApplySetting(() => _settings.reduceMotion = command.Index == 1);
+                    break;
                 case UiAction.Redetect:
                     RedetectCallback?.Invoke();
                     break;
@@ -486,16 +595,29 @@ namespace GlassGuide
             SettingsChangedCallback?.Invoke(_settings);
         }
 
+        public string[] GetLandmarkLabels()
+        {
+            string[] labels = new string[_state.Landmarks.Length];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                labels[i] = _state.Landmarks[i].Title;
+            }
+            return labels;
+        }
+
+        public void SelectLandmark(int index)
+        {
+            OnCommand(new UiCommand(UiAction.SelectLandmark, index));
+        }
+
         public void Dispose()
         {
-            if (_view == null)
+            UiDeviceMode[] modes = new UiDeviceMode[_views.Keys.Count];
+            _views.Keys.CopyTo(modes, 0);
+            for (int i = 0; i < modes.Length; i++)
             {
-                return;
+                RemoveView(modes[i]);
             }
-
-            _view.CommandRaised -= OnCommand;
-            _view.Dispose();
-            _view = null;
         }
     }
 }

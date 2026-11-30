@@ -1,0 +1,9 @@
+﻿<Solution>
+  <Project Path="GlassGuide.Runtime.csproj" />
+  <Project Path="GlassGuide.UI.csproj" />
+  <Project Path="Assembly-CSharp.csproj" />
+  <Project Path="Tests.csproj" />
+  <Project Path="GlassGuide.Editor.csproj" />
+  <Project Path="GlassGuide.Tests.EditMode.csproj" />
+  <Project Path="Assembly-CSharp-Editor.csproj" />
+</Solution>

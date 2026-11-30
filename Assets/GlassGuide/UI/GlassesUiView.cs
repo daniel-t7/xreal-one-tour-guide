@@ -6,8 +6,8 @@ using UnityEngine.UI;
 namespace GlassGuide.UI
 {
     /// <summary>
-    /// Minimal optical see-through HUD. Black is transparent on XREAL; only
-    /// sparse, large, high-contrast marks are drawn, offset from screen center.
+    /// Sparse optical see-through HUD laid out against a 1920x1080 reference.
+    /// Reads the shared UiState only; black is transparent on XREAL.
     /// </summary>
     public sealed class GlassesUiView : MonoBehaviour, IGlassGuideView
     {
@@ -15,16 +15,29 @@ namespace GlassGuide.UI
 
         private Camera _camera;
         private RectTransform _root;
+        private TextMeshProUGUI _city;
         private TextMeshProUGUI _destination;
         private TextMeshProUGUI _distance;
         private TextMeshProUGUI _info;
         private TextMeshProUGUI _toast;
+        private TextMeshProUGUI _quality;
+        private TextMeshProUGUI _waiting;
         private RectTransform _arrow;
+        private RectTransform _map;
         private RectTransform _targetMarker;
+        private RectTransform _spinner;
         private float _arrowAngle;
         private float _arrowTarget;
         private bool _reduceMotion;
         private float _toastUntil;
+        private Color _toastColor;
+
+#if UNITY_EDITOR
+        private bool _previewDestination;
+        private string _previewName = string.Empty;
+        private string _previewDistance = string.Empty;
+        private float _previewArrowAngle;
+#endif
 
         public static GlassesUiView Create(Transform parent, Camera camera)
         {
@@ -43,37 +56,46 @@ namespace GlassGuide.UI
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.sortingOrder = 30;
             _root = canvasObject.GetComponent<RectTransform>();
-            _root.sizeDelta = new Vector2(900f, 520f);
-            _root.localScale = Vector3.one * 0.0012f;
-
-            Image backdrop = CreateImage(_root, "Backdrop", Color.black);
-            Stretch(backdrop.rectTransform, 0f);
+            _root.sizeDelta = new Vector2(1920f, 1080f);
+            _root.localScale = Vector3.one * 0.0005625f;
 
             TMP_FontAsset font = LoadFont();
-            _destination = CreateText(_root, "Destination", 30f, Color.white, font, new Vector2(-360f, 170f), new Vector2(720f, 60f));
-            _distance = CreateText(_root, "Distance", 72f, new Color(0.31f, 0.88f, 0.8f), font, new Vector2(-360f, 80f), new Vector2(720f, 110f));
-            _info = CreateText(_root, "Info", 28f, Color.white, font, new Vector2(-360f, -160f), new Vector2(720f, 70f));
-            _toast = CreateText(_root, "Toast", 30f, new Color(1f, 0.77f, 0.35f), font, new Vector2(-360f, -235f), new Vector2(720f, 50f));
+            _city = CreateText(_root, "City", 28f, new Color(0.78f, 0.86f, 0.9f), font,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(64f, -48f), new Vector2(1100f, 36f));
+            _destination = CreateText(_root, "Destination", 48f, Color.white, font,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(64f, -96f), new Vector2(1100f, 60f));
+            _distance = CreateText(_root, "Distance", 80f, new Color(0.31f, 0.88f, 0.8f), font,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(64f, -168f), new Vector2(1100f, 96f));
+            _info = CreateText(_root, "Info", 32f, Color.white, font,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(64f, -280f), new Vector2(1100f, 48f));
+            _toast = CreateText(_root, "Toast", 32f, new Color(1f, 0.77f, 0.35f), font,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 96f), new Vector2(1500f, 48f),
+                TextAlignmentOptions.Center);
+            _toastColor = _toast.color;
+            _toast.enabled = false;
+            _quality = CreateText(_root, "Quality", 28f, new Color(0.78f, 0.86f, 0.9f), font,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-64f, 36f), new Vector2(520f, 42f),
+                TextAlignmentOptions.Right);
 
-            Image arrowImage = CreateImage(_root, "Arrow", Color.white, CreateArrowSprite());
+            Image arrowImage = CreateImage(_root, "Arrow", Color.white, CreateArrowSprite(),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 180f), new Vector2(180f, 180f));
             _arrow = arrowImage.rectTransform;
-            _arrow.anchorMin = _arrow.anchorMax = new Vector2(0.23f, 0.5f);
-            _arrow.pivot = new Vector2(0.5f, 0.5f);
-            _arrow.anchoredPosition = Vector2.zero;
-            _arrow.sizeDelta = new Vector2(210f, 210f);
+            arrowImage.gameObject.SetActive(false);
 
-            Image mapImage = CreateImage(_root, "Map", Color.white, CreateMapSprite());
-            RectTransform map = mapImage.rectTransform;
-            map.anchorMin = map.anchorMax = new Vector2(0.78f, 0.5f);
-            map.pivot = new Vector2(0.5f, 0.5f);
-            map.anchoredPosition = Vector2.zero;
-            map.sizeDelta = new Vector2(230f, 230f);
-
-            Image marker = CreateImage(map, "Target", new Color(1f, 0.77f, 0.35f), CreateDotSprite());
+            Image mapImage = CreateImage(_root, "Map", Color.white, CreateMapSprite(),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-64f, -56f), new Vector2(260f, 260f));
+            _map = mapImage.rectTransform;
+            Image marker = CreateImage(mapImage.transform, "Target", new Color(1f, 0.77f, 0.35f), CreateDotSprite(),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(999f, 999f), new Vector2(24f, 24f));
             _targetMarker = marker.rectTransform;
-            _targetMarker.anchorMin = _targetMarker.anchorMax = new Vector2(0.5f, 0.5f);
-            _targetMarker.sizeDelta = new Vector2(24f, 24f);
-            _targetMarker.anchoredPosition = new Vector2(999f, 999f);
+            _targetMarker.gameObject.SetActive(false);
+
+            _waiting = CreateText(_root, "Waiting", 56f, Color.white, font,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 100f), new Vector2(1400f, 90f),
+                TextAlignmentOptions.Center);
+            Image spinner = CreateImage(_root, "Spinner", new Color(0.31f, 0.88f, 0.8f, 1f), CreateSpinnerSprite(),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -40f), new Vector2(110f, 110f));
+            _spinner = spinner.rectTransform;
         }
 
         private static TMP_FontAsset LoadFont()
@@ -90,20 +112,42 @@ namespace GlassGuide.UI
             return font;
         }
 
-        private static Image CreateImage(Transform parent, string name, Color color, Sprite sprite = null)
+        private static Image CreateImage(
+            Transform parent,
+            string name,
+            Color color,
+            Sprite sprite,
+            Vector2 anchor,
+            Vector2 pivot,
+            Vector2 position,
+            Vector2 size)
         {
             GameObject child = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
             child.transform.SetParent(parent, false);
             Image image = child.GetComponent<Image>();
             image.color = color;
             image.sprite = sprite;
+            image.preserveAspect = true;
             image.raycastTarget = false;
+            RectTransform rect = image.rectTransform;
+            rect.anchorMin = rect.anchorMax = anchor;
+            rect.pivot = pivot;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
             return image;
         }
 
         private static TextMeshProUGUI CreateText(
-            Transform parent, string name, float size, Color color, TMP_FontAsset font,
-            Vector2 position, Vector2 dimensions)
+            Transform parent,
+            string name,
+            float size,
+            Color color,
+            TMP_FontAsset font,
+            Vector2 anchor,
+            Vector2 pivot,
+            Vector2 position,
+            Vector2 dimensions,
+            TextAlignmentOptions alignment = TextAlignmentOptions.Left)
         {
             GameObject child = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
             child.transform.SetParent(parent, false);
@@ -111,84 +155,88 @@ namespace GlassGuide.UI
             text.font = font;
             text.fontSize = size;
             text.color = color;
-            text.alignment = TextAlignmentOptions.Left;
+            text.alignment = alignment;
             text.textWrappingMode = TextWrappingModes.NoWrap;
             text.overflowMode = TextOverflowModes.Ellipsis;
             text.raycastTarget = false;
             RectTransform rect = text.rectTransform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0f, 0.5f);
+            rect.anchorMin = rect.anchorMax = anchor;
+            rect.pivot = pivot;
             rect.anchoredPosition = position;
             rect.sizeDelta = dimensions;
             return text;
         }
 
-        private static void Stretch(RectTransform rect, float inset)
-        {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.offsetMin = Vector2.one * inset;
-            rect.offsetMax = Vector2.one * -inset;
-        }
-
         private static Sprite CreateArrowSprite()
         {
-            Texture2D texture = new Texture2D(128, 128, TextureFormat.RGBA32, false);
-            Color[] pixels = new Color[128 * 128];
-            for (int y = 0; y < 128; y++)
+            return CreateSprite(128, 128, (x, y) =>
             {
-                for (int x = 0; x < 128; x++)
-                {
-                    float dy = 64f - y;
-                    float allowed = Mathf.Lerp(46f, 2f, Mathf.Clamp01(dy / 64f));
-                    pixels[y * 128 + x] = Mathf.Abs(x - 64f) <= allowed && y >= 16 && y <= 112
-                        ? new Color(0.31f, 0.88f, 0.8f, 1f)
-                        : Color.clear;
-                }
-            }
-            texture.SetPixels(pixels);
-            texture.Apply(false, true);
-            return Sprite.Create(texture, new Rect(0f, 0f, 128f, 128f), new Vector2(0.5f, 0.5f));
+                float t = Mathf.InverseLerp(16f, 112f, y);
+                float halfWidth = Mathf.Lerp(46f, 2f, t);
+                return Mathf.Abs(x - 64f) <= halfWidth && y >= 16 && y <= 112
+                    ? new Color(0.31f, 0.88f, 0.8f, 1f)
+                    : Color.clear;
+            });
         }
 
         private static Sprite CreateMapSprite()
         {
-            Texture2D texture = new Texture2D(128, 128, TextureFormat.RGBA32, false);
-            Color[] pixels = new Color[128 * 128];
-            for (int y = 0; y < 128; y++)
+            return CreateSprite(128, 128, (x, y) =>
             {
-                for (int x = 0; x < 128; x++)
-                {
-                    float distance = Vector2.Distance(new Vector2(x, y), new Vector2(64f, 64f));
-                    bool ring = distance >= 55f && distance <= 58f;
-                    bool axis = (Mathf.Abs(x - 64f) <= 1f || Mathf.Abs(y - 64f) <= 1f) && distance < 52f;
-                    pixels[y * 128 + x] = ring || axis
-                        ? new Color(0.42f, 0.76f, 0.73f, 1f)
-                        : Color.clear;
-                }
-            }
-            texture.SetPixels(pixels);
-            texture.Apply(false, true);
-            return Sprite.Create(texture, new Rect(0f, 0f, 128f, 128f), new Vector2(0.5f, 0.5f));
+                Vector2 point = new Vector2(x, y);
+                bool route = DistanceToSegment(point, new Vector2(22f, 18f), new Vector2(62f, 62f)) < 6f ||
+                             DistanceToSegment(point, new Vector2(62f, 62f), new Vector2(102f, 92f)) < 6f;
+                bool origin = Vector2.Distance(point, new Vector2(22f, 18f)) < 8f;
+                return route || origin ? new Color(0.42f, 0.76f, 0.73f, 1f) : Color.clear;
+            });
         }
 
         private static Sprite CreateDotSprite()
         {
-            Texture2D texture = new Texture2D(32, 32, TextureFormat.RGBA32, false);
-            Color[] pixels = new Color[32 * 32];
-            for (int y = 0; y < 32; y++)
+            return CreateSprite(32, 32, (x, y) =>
+                Vector2.Distance(new Vector2(x, y), new Vector2(16f, 16f)) <= 13f
+                    ? Color.white
+                    : Color.clear);
+        }
+
+        private static Sprite CreateSpinnerSprite()
+        {
+            return CreateSprite(128, 128, (x, y) =>
             {
-                for (int x = 0; x < 32; x++)
+                Vector2 delta = new Vector2(x - 64f, y - 64f);
+                float distance = delta.magnitude;
+                if (distance < 40f || distance > 52f)
                 {
-                    pixels[y * 32 + x] = Vector2.Distance(new Vector2(x, y), new Vector2(16f, 16f)) <= 13f
-                        ? Color.white
-                        : Color.clear;
+                    return Color.clear;
+                }
+                float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+                return angle > -20f && angle < 100f
+                    ? new Color(0.31f, 0.88f, 0.8f, 0.85f)
+                    : Color.clear;
+            });
+        }
+
+        private static Sprite CreateSprite(int width, int height, Func<int, int, Color> pixel)
+        {
+            Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            Color[] pixels = new Color[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    pixels[y * width + x] = pixel(x, y);
                 }
             }
             texture.SetPixels(pixels);
             texture.Apply(false, true);
-            return Sprite.Create(texture, new Rect(0f, 0f, 32f, 32f), new Vector2(0.5f, 0.5f));
+            return Sprite.Create(texture, new Rect(0f, 0f, width, height), new Vector2(0.5f, 0.5f));
+        }
+
+        private static float DistanceToSegment(Vector2 point, Vector2 start, Vector2 end)
+        {
+            Vector2 segment = end - start;
+            float t = Mathf.Clamp01(Vector2.Dot(point - start, segment) / segment.sqrMagnitude);
+            return Vector2.Distance(point, start + segment * t);
         }
 
         public void ShowToast(string message)
@@ -198,64 +246,138 @@ namespace GlassGuide.UI
                 return;
             }
 
-            _toast.text = message ?? string.Empty;
-            _toast.enabled = !string.IsNullOrEmpty(_toast.text);
-            _toastUntil = Time.realtimeSinceStartup + 3f;
+            _toast.text = message;
+            _toast.color = _toastColor;
+            _toast.enabled = true;
+            _toastUntil = Time.realtimeSinceStartup + 8f;
         }
 
         public void Render(UiState state)
         {
-            if (state == null || _destination == null)
+            if (state == null || _root == null)
             {
                 return;
             }
 
-            _destination.text = state.HasDestination ? state.Destination : "No destination yet";
-            _distance.text = state.HasDestination ? state.Distance : "Waiting";
+            bool waiting = !state.HasFix;
+            _waiting.gameObject.SetActive(waiting);
+            _spinner.gameObject.SetActive(waiting);
+            _waiting.text = string.IsNullOrEmpty(state.City) || state.City == "Locating…"
+                ? state.Status
+                : state.City + "\n" + state.Status;
+            _city.gameObject.SetActive(!waiting);
+            _destination.gameObject.SetActive(!waiting);
+            _distance.gameObject.SetActive(!waiting);
+            _info.gameObject.SetActive(!waiting);
+            _quality.gameObject.SetActive(!waiting);
+            _map.gameObject.SetActive(!waiting && state.HasDestination);
+            if (_targetMarker != null)
+            {
+                _targetMarker.gameObject.SetActive(!waiting && state.HasDestination &&
+                                                   state.MapPoints != null && state.MapPoints.Length >= 2);
+            }
+
+            if (waiting)
+            {
+                if (_arrow != null)
+                {
+                    _arrow.gameObject.SetActive(false);
+                }
+                return;
+            }
+
+            _city.text = state.City + " · " + state.Quality;
+            _quality.text = state.Quality;
+
+            bool hasDestination = state.HasDestination;
+            string destination = state.Destination;
+            string distance = state.Distance;
+            float bearing = state.BearingDegrees;
+
+#if UNITY_EDITOR
+            if (_previewDestination)
+            {
+                hasDestination = true;
+                destination = _previewName;
+                distance = _previewDistance;
+                bearing = _previewArrowAngle;
+                _reduceMotion = false;
+            }
+#endif
+
+            _destination.text = hasDestination ? destination : "No destination";
+            _distance.text = hasDestination ? distance : "Waiting";
             _info.text = state.InfoLine;
+
+            if (_arrow != null)
+            {
+                _arrow.gameObject.SetActive(hasDestination);
+            }
+#if UNITY_EDITOR
+            _arrowTarget = _previewDestination
+                ? bearing
+                : state.HasHeading ? Mathf.DeltaAngle(state.HeadingDegrees, bearing) : bearing;
+#else
             _arrowTarget = state.HasHeading
-                ? Mathf.DeltaAngle(state.HeadingDegrees, state.BearingDegrees)
-                : state.BearingDegrees;
-            _reduceMotion = state.ReduceMotion;
+                ? Mathf.DeltaAngle(state.HeadingDegrees, bearing)
+                : bearing;
+#endif
             float arrowScale = Mathf.Clamp(state.ArrowSize, 0.7f, 1.5f);
-            _arrow.sizeDelta = Vector2.one * (210f * arrowScale);
+            if (_arrow != null)
+            {
+                _arrow.sizeDelta = Vector2.one * (180f * arrowScale);
+            }
             if (_reduceMotion)
             {
                 _arrowAngle = _arrowTarget;
-                _arrow.localRotation = Quaternion.Euler(0f, 0f, -_arrowAngle);
+                if (_arrow != null)
+                {
+                    _arrow.localRotation = Quaternion.Euler(0f, 0f, -_arrowAngle);
+                }
             }
 
-            bool hasTarget = state.HasDestination && state.MapPoints != null && state.MapPoints.Length >= 2;
-            _targetMarker.gameObject.SetActive(hasTarget);
-            if (hasTarget)
+            if (_targetMarker != null && _targetMarker.gameObject.activeSelf)
             {
                 float radians = -state.HeadingDegrees * Mathf.Deg2Rad;
                 float x = state.MapPoints[0];
                 float y = state.MapPoints[1];
                 float rx = x * Mathf.Cos(radians) - y * Mathf.Sin(radians);
                 float ry = x * Mathf.Sin(radians) + y * Mathf.Cos(radians);
-                _targetMarker.anchoredPosition = new Vector2(rx * 100f, ry * 100f);
+                _targetMarker.anchoredPosition = new Vector2(rx * 95f, ry * 95f);
             }
         }
 
         private void LateUpdate()
         {
-            if (_camera == null || _root == null || _arrow == null || _toast == null)
+            if (_camera == null || _root == null)
             {
                 return;
             }
 
             Transform cameraTransform = _camera.transform;
-            _root.position = cameraTransform.position + cameraTransform.forward * 1.4f +
-                             cameraTransform.right * -0.55f + cameraTransform.up * 0.22f;
+            _root.position = cameraTransform.position + cameraTransform.forward * 1.4f;
             _root.rotation = cameraTransform.rotation;
 
-            if (_toast.enabled && Time.realtimeSinceStartup >= _toastUntil)
+            if (_spinner != null && _spinner.gameObject.activeSelf)
             {
-                _toast.enabled = false;
+                _spinner.Rotate(0f, 0f, -90f * Time.unscaledDeltaTime);
             }
 
-            if (_reduceMotion)
+            if (_toast != null && _toast.enabled)
+            {
+                float remaining = _toastUntil - Time.realtimeSinceStartup;
+                if (remaining <= 0f)
+                {
+                    _toast.enabled = false;
+                }
+                else
+                {
+                    float alpha = Mathf.Clamp01(remaining / 1.5f);
+                    _toast.color = new Color(_toastColor.r, _toastColor.g, _toastColor.b, _toastColor.a * alpha);
+                }
+            }
+
+            if (_arrow == null || !_arrow.gameObject.activeSelf || _reduceMotion)
             {
                 return;
             }
@@ -268,8 +390,46 @@ namespace GlassGuide.UI
             }
         }
 
+#if UNITY_EDITOR
+        public Camera ViewCamera
+        {
+            get { return _camera; }
+        }
+
+        public void PreviewDestination(string name, string distance)
+        {
+            _previewDestination = true;
+            _previewName = string.IsNullOrEmpty(name) ? "Preview destination" : name;
+            _previewDistance = string.IsNullOrEmpty(distance) ? "0 m" : distance;
+            _reduceMotion = false;
+            if (_arrow != null)
+            {
+                _arrow.gameObject.SetActive(true);
+            }
+        }
+
+        public void PreviewArrowAngle(float angle)
+        {
+            _previewArrowAngle = angle;
+            _arrowTarget = angle;
+            _reduceMotion = false;
+        }
+
+        public void ClearPreviewDestination()
+        {
+            _previewDestination = false;
+            if (_arrow != null)
+            {
+                _arrow.gameObject.SetActive(false);
+            }
+        }
+#endif
+
         public void Dispose()
         {
+#if UNITY_EDITOR
+            ClearPreviewDestination();
+#endif
             if (_root != null)
             {
                 Destroy(_root.gameObject);

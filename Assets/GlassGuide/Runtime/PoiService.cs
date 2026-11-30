@@ -18,7 +18,8 @@ namespace GlassGuide
             int limit,
             Action<List<PoiResult>> onCompleted,
             Action<string> onError,
-            bool force = false);
+            bool force = false,
+            bool approximateOrigin = false);
     }
 
     [Serializable]
@@ -29,6 +30,7 @@ namespace GlassGuide
         public double latitude;
         public double longitude;
         public double distanceMeters;
+        public bool distanceApproximate;
         public string pageId;
     }
 
@@ -82,7 +84,8 @@ namespace GlassGuide
             int limit,
             Action<List<PoiResult>> onCompleted,
             Action<string> onError,
-            bool force = false)
+            bool force = false,
+            bool approximateOrigin = false)
         {
             if (!Enabled)
             {
@@ -152,7 +155,8 @@ namespace GlassGuide
                     yield break;
                 }
 
-                List<PoiResult> results = ParseResponse(request.downloadHandler.text, safeLimit);
+                List<PoiResult> results = ParseResponse(
+                    request.downloadHandler.text, safeLimit, latitude, longitude, approximateOrigin);
                 DiagnosticLog.Add("Wikipedia", "Returned " + results.Count + " landmark-like result(s).");
                 onCompleted?.Invoke(results);
             }
@@ -194,7 +198,12 @@ namespace GlassGuide
             return false;
         }
 
-        private static List<PoiResult> ParseResponse(string json, int limit)
+        private static List<PoiResult> ParseResponse(
+            string json,
+            int limit,
+            double originLatitude,
+            double originLongitude,
+            bool approximateOrigin)
         {
             List<PoiResult> results = new List<PoiResult>();
             List<PoiResult> otherCandidates = new List<PoiResult>();
@@ -217,13 +226,18 @@ namespace GlassGuide
                         continue;
                     }
 
+                    double reportedDistance = page.dist > 0d ? page.dist : page.distance;
+                    double computedDistance = HasCoordinates(page.lat, page.lon)
+                        ? GeoMath.HaversineDistance(originLatitude, originLongitude, page.lat, page.lon)
+                        : 0d;
                     PoiResult result = new PoiResult
                     {
                         title = page.title,
                         extract = Shorten(page.extract, 160),
                         latitude = page.lat,
                         longitude = page.lon,
-                        distanceMeters = page.dist,
+                        distanceMeters = reportedDistance > 0d ? reportedDistance : computedDistance,
+                        distanceApproximate = approximateOrigin || reportedDistance <= 0d || computedDistance <= 0d,
                         pageId = page.pageid.ToString(CultureInfo.InvariantCulture)
                     };
 
@@ -257,6 +271,11 @@ namespace GlassGuide
             return results;
         }
 
+        private static bool HasCoordinates(double latitude, double longitude)
+        {
+            return Math.Abs(latitude) > 1e-6d || Math.Abs(longitude) > 1e-6d;
+        }
+
         private static string Shorten(string text, int maximum)
         {
             if (string.IsNullOrWhiteSpace(text))
@@ -287,6 +306,7 @@ namespace GlassGuide
             public double lat;
             public double lon;
             public double dist;
+            public double distance;
             public int pageid;
             public string extract;
         }

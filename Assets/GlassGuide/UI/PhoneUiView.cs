@@ -68,6 +68,8 @@ namespace GlassGuide.UI
         private Label _diagReport;
         private Label _headingText;
         private Label _mockInfo;
+        private ScrollView _settingsScroll;
+        private Toggle _voiceGuideToggle;
 
         private readonly Dictionary<UiScreen, VisualElement> _screens = new Dictionary<UiScreen, VisualElement>();
         private readonly Dictionary<string, Button> _buttons = new Dictionary<string, Button>();
@@ -190,6 +192,20 @@ namespace GlassGuide.UI
             _diagReport = _root.Q<Label>("DiagReport");
             _headingText = _root.Q<Label>("HeadingText");
             _mockInfo = _root.Q<Label>("MockInfo");
+
+            _settingsScroll = _root.Q<ScrollView>("SettingsScroll");
+            if (_settingsScroll != null)
+            {
+                _settingsScroll.mode = ScrollViewMode.Vertical;
+                _settingsScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+                _settingsScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            }
+            _voiceGuideToggle = _root.Q<Toggle>("VoiceGuideToggle");
+            if (_voiceGuideToggle != null)
+            {
+                _voiceGuideToggle.RegisterValueChangedCallback(OnVoiceGuideChanged);
+            }
+
             _toast = _root.Q<Label>("Toast");
             if (_toast != null)
             {
@@ -214,13 +230,21 @@ namespace GlassGuide.UI
             Bind("ModeAuto", UiAction.SetMode, 0);
             Bind("ModePhone", UiAction.SetMode, 1);
             Bind("ModeGlasses", UiAction.SetMode, 2);
-            Bind("UnitsToggle", UiAction.ToggleUnits);
-            Bind("TextSizeCycle", UiAction.CycleTextSize);
-            Bind("ArrowSizeCycle", UiAction.CycleArrowSize);
-            Bind("MuteToggle", UiAction.ToggleMute);
+            Bind("UnitsKm", UiAction.SetUnits, 1);
+            Bind("UnitsMi", UiAction.SetUnits, 0);
+            Bind("TextSizeS", UiAction.SetTextSize, 0, 20f);
+            Bind("TextSizeM", UiAction.SetTextSize, 0, 24f);
+            Bind("TextSizeL", UiAction.SetTextSize, 0, 28f);
+            Bind("ArrowLow", UiAction.SetArrowSize, 0, 0.8f);
+            Bind("ArrowNormal", UiAction.SetArrowSize, 0, 1f);
+            Bind("ArrowLarge", UiAction.SetArrowSize, 0, 1.4f);
+            Bind("Radius1", UiAction.SetRadius, 0, 1f);
+            Bind("Radius3", UiAction.SetRadius, 0, 3f);
+            Bind("Radius5", UiAction.SetRadius, 0, 5f);
+            Bind("Radius10", UiAction.SetRadius, 0, 10f);
+            Bind("InfoFull", UiAction.SetInfoDetail, 0);
+            Bind("InfoReduced", UiAction.SetInfoDetail, 1);
             Bind("TestVoice", UiAction.TestVoice);
-            Bind("RadiusCycle", UiAction.CycleRadius);
-            Bind("MotionToggle", UiAction.ToggleMotion);
             Bind("Redetect", UiAction.Redetect);
             Bind("CalibrateNorth", UiAction.CalibrateNorth);
             Bind("OpenDiagnostics", UiAction.OpenDiagnostics);
@@ -261,7 +285,7 @@ namespace GlassGuide.UI
             }
         }
 
-        private void Bind(string name, UiAction action, int index = 0)
+        private void Bind(string name, UiAction action, int index = 0, float value = 0f)
         {
             Button button = _root.Q<Button>(name);
             if (button == null)
@@ -271,7 +295,7 @@ namespace GlassGuide.UI
             }
 
             _buttons[name] = button;
-            button.clicked += () => CommandRaised?.Invoke(new UiCommand(action, index));
+            button.clicked += () => CommandRaised?.Invoke(new UiCommand(action, index, value));
         }
 
         private void BuildSteps()
@@ -324,6 +348,11 @@ namespace GlassGuide.UI
             {
                 _detailsButton.text = _detailsOpen ? "Hide details" : "Details";
             }
+        }
+
+        private void OnVoiceGuideChanged(ChangeEvent<bool> evt)
+        {
+            CommandRaised?.Invoke(new UiCommand(UiAction.ToggleMute));
         }
 
         private void ToggleSheet()
@@ -435,11 +464,20 @@ namespace GlassGuide.UI
             Set(_diagHeader, state.Fingerprint + " · " + state.ModeName + " · " + state.Provider);
             Set(_diagReport, state.LogReport);
             Set(_headingText, state.CompassAvailable
-                ? "Heading " + Mathf.RoundToInt(state.HeadingDegrees) + "° ±" +
-                  Mathf.RoundToInt(state.HeadingAccuracy) + "° · " +
-                  (state.NorthCalibrated ? "calibrated" : "uncalibrated")
+                ? "Heading " + Mathf.RoundToInt(state.HeadingDegrees) + "°, accuracy: " +
+                  (state.HeadingAccuracy <= 10f ? "high" : state.HeadingAccuracy <= 25f ? "medium" : "low") +
+                  (state.NorthCalibrated ? string.Empty : " · not calibrated")
                 : "Compass unavailable");
-            Set(_mockInfo, state.IsMock ? "Mock location active (Editor only)" : string.Empty);
+            if (_voiceGuideToggle != null)
+            {
+                _voiceGuideToggle.SetValueWithoutNotify(!state.MuteAudio);
+            }
+            string mock = state.IsMock ? "Mock location active (Editor only)" : string.Empty;
+            Set(_mockInfo, mock);
+            if (_mockInfo != null)
+            {
+                _mockInfo.style.display = string.IsNullOrEmpty(mock) ? DisplayStyle.None : DisplayStyle.Flex;
+            }
 
             if (_arrow != null)
             {
@@ -458,17 +496,24 @@ namespace GlassGuide.UI
                 _spinner.SetReduceMotion(state.ReduceMotion);
             }
 
-            SetButtonText("UnitsToggle", state.UnitsKm ? "km" : "miles");
-            SetButtonText("TextSizeCycle", Mathf.RoundToInt(state.TextSize) + " px");
-            SetButtonText("ArrowSizeCycle", state.ArrowSize.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
-            SetButtonText("MuteToggle", state.MuteAudio ? "Sound off" : "Sound on");
-            SetButtonText("RadiusCycle", state.SearchRadiusKm.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " km");
-            SetButtonText("MotionToggle", state.ReduceMotion ? "Reduced" : "Full");
             SetButtonText("NavMute", state.MuteAudio ? "Unmute" : "Mute");
             SetButtonSelected("ModeAuto", state.ModeIndex == 0);
             SetButtonSelected("ModePhone", state.ModeIndex == 1);
             SetButtonSelected("ModeGlasses", state.ModeIndex == 2);
-            SetButtonSelected("MuteToggle", state.MuteAudio);
+            SetButtonSelected("UnitsKm", state.UnitsKm);
+            SetButtonSelected("UnitsMi", !state.UnitsKm);
+            SetButtonSelected("TextSizeS", state.TextSize <= 21f);
+            SetButtonSelected("TextSizeM", state.TextSize > 21f && state.TextSize <= 25f);
+            SetButtonSelected("TextSizeL", state.TextSize > 25f);
+            SetButtonSelected("ArrowLow", Mathf.Abs(state.ArrowSize - 0.8f) < 0.01f);
+            SetButtonSelected("ArrowNormal", Mathf.Abs(state.ArrowSize - 1f) < 0.01f);
+            SetButtonSelected("ArrowLarge", Mathf.Abs(state.ArrowSize - 1.4f) < 0.01f);
+            SetButtonSelected("Radius1", Mathf.Abs(state.SearchRadiusKm - 1f) < 0.01f);
+            SetButtonSelected("Radius3", Mathf.Abs(state.SearchRadiusKm - 3f) < 0.01f);
+            SetButtonSelected("Radius5", Mathf.Abs(state.SearchRadiusKm - 5f) < 0.01f);
+            SetButtonSelected("Radius10", Mathf.Abs(state.SearchRadiusKm - 10f) < 0.01f);
+            SetButtonSelected("InfoFull", !state.ReduceMotion);
+            SetButtonSelected("InfoReduced", state.ReduceMotion);
             SetButtonSelected("NavMute", state.MuteAudio);
         }
 
@@ -708,7 +753,9 @@ namespace GlassGuide.UI
             {
                 return 28f;
             }
-            if (text.ClassListContains("caption"))
+            if (text.ClassListContains("caption") || text.ClassListContains("segment") ||
+                text.ClassListContains("settings-section-title") || text.ClassListContains("settings-status") ||
+                text.ClassListContains("settings-note"))
             {
                 return 14f;
             }

@@ -45,6 +45,11 @@ namespace GlassGuide.UI
         CycleRadius,
         ToggleMotion,
         CycleArrowSize,
+        SetUnits,
+        SetTextSize,
+        SetArrowSize,
+        SetRadius,
+        SetInfoDetail,
         Redetect,
         CalibrateNorth,
         CopyReport

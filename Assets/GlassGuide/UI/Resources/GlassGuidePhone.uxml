@@ -78,56 +78,86 @@
           </ui:VisualElement>
         </ui:VisualElement>
 
-        <ui:VisualElement name="Settings" class="screen">
-          <ui:ScrollView name="SettingsScroll" class="settings-scroll">
-            <ui:Label text="Settings" class="title" />
-            <ui:Label text="Mode" class="section-title" />
-            <ui:VisualElement class="row">
-              <ui:Button name="ModeAuto" text="Auto" class="button" />
-              <ui:Button name="ModePhone" text="Phone" class="button" />
-              <ui:Button name="ModeGlasses" text="Glasses" class="button" />
-            </ui:VisualElement>
-            <ui:Label text="Units" class="section-title" />
-            <ui:VisualElement class="row">
-              <ui:Button name="UnitsToggle" text="km" class="button" />
-            </ui:VisualElement>
-            <ui:Label text="Text size" class="section-title" />
-            <ui:VisualElement class="row">
-              <ui:Button name="TextSizeCycle" text="20" class="button" />
-            </ui:VisualElement>
-            <ui:Label text="Arrow size" class="section-title" />
-            <ui:VisualElement class="row">
-              <ui:Button name="ArrowSizeCycle" text="1.0" class="button" />
-            </ui:VisualElement>
-            <ui:Label text="Audio" class="section-title" />
-            <ui:VisualElement class="row">
-              <ui:Button name="MuteToggle" text="Sound on" class="button" />
-              <ui:Button name="TestVoice" text="Test voice" class="button" />
-            </ui:VisualElement>
-            <ui:Label text="Motion" class="section-title" />
-            <ui:VisualElement class="row">
-              <ui:Button name="MotionToggle" text="Full" class="button" />
-            </ui:VisualElement>
-            <ui:Label text="Search radius" class="section-title" />
-            <ui:VisualElement class="row">
-              <ui:Button name="RadiusCycle" text="5 km" class="button" />
-            </ui:VisualElement>
-            <ui:Label text="Location" class="section-title" />
-            <ui:VisualElement class="row">
-              <ui:Button name="Redetect" text="Re-detect location" class="button" />
-            </ui:VisualElement>
-            <ui:Label text="North calibration" class="section-title" />
-            <ui:Label name="HeadingText" text="Heading unavailable" class="setting-value" />
-            <ui:VisualElement class="row">
-              <ui:Button name="CalibrateNorth" text="Calibrate north" class="button" />
-            </ui:VisualElement>
-            <ui:Label text="Diagnostics" class="section-title" />
-            <ui:VisualElement class="row">
-              <ui:Button name="OpenDiagnostics" text="Open diagnostics" class="button" />
-            </ui:VisualElement>
-            <ui:Label name="MockInfo" text="" class="setting-value" />
-            <ui:VisualElement class="row">
-              <ui:Button name="SettingsClose" text="Done" class="button primary" />
+        <ui:VisualElement name="Settings" class="screen settings-screen">
+          <ui:VisualElement class="settings-header">
+            <ui:Label text="Settings" class="title settings-title" />
+            <ui:Button name="SettingsClose" text="Done" class="button primary settings-done" />
+          </ui:VisualElement>
+          <ui:ScrollView name="SettingsScroll" class="settings-form-scroll">
+            <ui:VisualElement class="settings-form">
+              <ui:Label text="Display" class="settings-section-title" />
+              <ui:VisualElement class="settings-card">
+                <ui:VisualElement class="settings-row">
+                  <ui:Label text="Mode" class="settings-label" />
+                  <ui:VisualElement class="settings-segmented">
+                    <ui:Button name="ModeAuto" text="Auto" class="button segment" />
+                    <ui:Button name="ModePhone" text="Phone" class="button segment" />
+                    <ui:Button name="ModeGlasses" text="Glasses" class="button segment" />
+                  </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="settings-row">
+                  <ui:Label text="Text size" class="settings-label" />
+                  <ui:VisualElement class="settings-segmented">
+                    <ui:Button name="TextSizeS" text="S" class="button segment" />
+                    <ui:Button name="TextSizeM" text="M" class="button segment" />
+                    <ui:Button name="TextSizeL" text="L" class="button segment" />
+                  </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="settings-row">
+                  <ui:Label text="Arrow scale" class="settings-label" />
+                  <ui:VisualElement class="settings-segmented">
+                    <ui:Button name="ArrowLow" text="0.8x" class="button segment" />
+                    <ui:Button name="ArrowNormal" text="1.0x" class="button segment" />
+                    <ui:Button name="ArrowLarge" text="1.4x" class="button segment" />
+                  </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="settings-row settings-row-last">
+                  <ui:Label text="Units" class="settings-label" />
+                  <ui:VisualElement class="settings-segmented">
+                    <ui:Button name="UnitsKm" text="km" class="button segment" />
+                    <ui:Button name="UnitsMi" text="mi" class="button segment" />
+                  </ui:VisualElement>
+                </ui:VisualElement>
+              </ui:VisualElement>
+
+              <ui:Label text="Guide" class="settings-section-title" />
+              <ui:VisualElement class="settings-card">
+                <ui:VisualElement class="settings-row">
+                  <ui:Toggle name="VoiceGuideToggle" label="Voice guide" class="settings-toggle" />
+                </ui:VisualElement>
+                <ui:Button name="TestVoice" text="Test voice  ›" class="button settings-action" />
+                <ui:VisualElement class="settings-row">
+                  <ui:Label text="Search radius" class="settings-label" />
+                  <ui:VisualElement class="settings-segmented">
+                    <ui:Button name="Radius1" text="1 km" class="button segment" />
+                    <ui:Button name="Radius3" text="3 km" class="button segment" />
+                    <ui:Button name="Radius5" text="5 km" class="button segment" />
+                    <ui:Button name="Radius10" text="10 km" class="button segment" />
+                  </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="settings-row settings-row-last">
+                  <ui:Label text="Info detail" class="settings-label" />
+                  <ui:VisualElement class="settings-segmented">
+                    <ui:Button name="InfoFull" text="Full" class="button segment" />
+                    <ui:Button name="InfoReduced" text="Reduced" class="button segment" />
+                  </ui:VisualElement>
+                </ui:VisualElement>
+              </ui:VisualElement>
+
+              <ui:Label text="Location" class="settings-section-title" />
+              <ui:VisualElement class="settings-card">
+                <ui:Button name="Redetect" text="Re-detect location  ›" class="button settings-action" />
+                <ui:VisualElement class="settings-row settings-row-last">
+                  <ui:Label name="HeadingText" text="Not calibrated" class="settings-label settings-status" />
+                  <ui:Button name="CalibrateNorth" text="Calibrate" class="button secondary settings-small-button" />
+                </ui:VisualElement>
+              </ui:VisualElement>
+
+              <ui:Label text="Advanced" class="settings-section-title" />
+              <ui:VisualElement class="settings-card">
+                <ui:Button name="OpenDiagnostics" text="Open diagnostics  ›" class="button settings-action settings-row-last" />
+                <ui:Label name="MockInfo" text="" class="settings-note" />
+              </ui:VisualElement>
             </ui:VisualElement>
           </ui:ScrollView>
         </ui:VisualElement>

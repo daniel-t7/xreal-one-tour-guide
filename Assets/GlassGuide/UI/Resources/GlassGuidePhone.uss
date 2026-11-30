@@ -498,3 +498,212 @@
   font-size: var(--fs-diag);
   white-space: normal;
 }
+
+.settings-screen {
+  flex-direction: column;
+}
+
+.settings-header {
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  padding-bottom: var(--s12);
+  margin-bottom: var(--s12);
+  border-bottom-width: 1px;
+  border-bottom-color: var(--panel-solid);
+}
+
+.settings-title {
+  flex-grow: 1;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.settings-done {
+  min-width: 96px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.settings-form-scroll {
+  width: 100%;
+  flex-grow: 1;
+  min-height: 0;
+}
+
+.settings-form {
+  width: 100%;
+  max-width: 560px;
+  align-self: center;
+  padding-bottom: var(--s4);
+}
+
+.settings-section-title {
+  color: var(--accent);
+  font-size: var(--fs-caption);
+  -unity-font-style: bold;
+  margin-top: var(--s12);
+  margin-bottom: var(--s0);
+  white-space: normal;
+}
+
+.settings-card {
+  width: 100%;
+  background-color: var(--panel);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.settings-row {
+  flex-direction: row;
+  align-items: center;
+  min-height: 56px;
+  padding-left: var(--s2);
+  padding-right: var(--s2);
+  padding-top: var(--s2);
+  padding-bottom: var(--s2);
+  border-bottom-width: 1px;
+  border-bottom-color: var(--panel-solid);
+}
+
+.settings-row-last {
+  border-bottom-width: 0;
+}
+
+.settings-label {
+  flex-grow: 1;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-body);
+  white-space: normal;
+}
+
+.settings-status {
+  color: var(--muted);
+  font-size: var(--fs-caption);
+}
+
+.settings-segmented {
+  flex-direction: row;
+  align-items: center;
+  align-self: center;
+  flex-shrink: 0;
+  width: 62%;
+  max-width: 360px;
+}
+
+.segment {
+  flex-grow: 1;
+  flex-shrink: 1;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  margin-left: var(--s0);
+  padding-left: var(--s1);
+  padding-right: var(--s1);
+  border-width: 0;
+  border-radius: var(--radius-sm);
+  background-color: var(--panel-solid);
+  color: var(--muted);
+  font-size: var(--fs-caption);
+  -unity-text-align: middle-center;
+}
+
+.segment.selected {
+  background-color: var(--accent);
+  color: var(--bg);
+}
+
+.settings-toggle {
+  flex-grow: 1;
+  flex-direction: row;
+  align-items: center;
+  min-height: 56px;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-toggle Label {
+  flex-grow: 1;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-body);
+  white-space: normal;
+}
+
+.settings-toggle .unity-toggle__input {
+  width: 52px;
+  height: 30px;
+  min-width: 52px;
+  min-height: 30px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  overflow: hidden;
+  background-image: none;
+  background-color: var(--panel-solid);
+  border-width: 2px;
+  border-color: var(--muted);
+  border-radius: 16px;
+}
+
+.settings-toggle .unity-toggle__checkmark {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  margin: 0;
+  background-image: none;
+  background-color: var(--muted);
+  border-radius: 11px;
+}
+
+.settings-toggle .unity-toggle__input:checked {
+  justify-content: flex-end;
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+.settings-toggle .unity-toggle__input:checked > .unity-toggle__checkmark {
+  background-color: var(--bg);
+}
+
+.settings-action {
+  width: 100%;
+  min-height: 56px;
+  margin: 0;
+  padding-left: var(--s2);
+  padding-right: var(--s2);
+  border-width: 0;
+  border-bottom-width: 1px;
+  border-bottom-color: var(--panel-solid);
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--text);
+  font-size: var(--fs-body);
+  -unity-font-style: normal;
+  -unity-text-align: middle-left;
+}
+
+.settings-action.settings-row-last {
+  border-bottom-width: 0;
+}
+
+.settings-small-button {
+  min-width: 112px;
+  min-height: 48px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.settings-note {
+  color: var(--muted);
+  font-size: var(--fs-caption);
+  white-space: normal;
+  padding-left: var(--s2);
+  padding-right: var(--s2);
+  padding-top: var(--s2);
+  padding-bottom: var(--s2);
+}

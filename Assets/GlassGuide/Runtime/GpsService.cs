@@ -724,6 +724,11 @@ namespace GlassGuide
 #if UNITY_EDITOR
         public void SetMockPosition(double latitude, double longitude)
         {
+            SetMockPosition(latitude, longitude, null);
+        }
+
+        public void SetMockPosition(double latitude, double longitude, string city)
+        {
             _settings = _settings ?? new AppSettings();
             _settings.mockGps = true;
             _settings.useFixedMockPosition = true;
@@ -731,7 +736,19 @@ namespace GlassGuide
             _settings.mockLongitude = longitude;
             IsMock = true;
             ApplyLocation(latitude, longitude, 3f, "Editor mock", true);
+            if (!string.IsNullOrWhiteSpace(city))
+            {
+                CityName = city;
+                RefreshStatus();
+            }
             DiagnosticLog.Add("Editor", "Manual mock position set (Editor only).");
+        }
+
+        public void SetEditorHeading(float heading)
+        {
+            _hasCompass = true;
+            TrueHeading = GeoMath.NormalizeHeading(heading);
+            RawHeading = TrueHeading;
         }
 #endif
 

@@ -200,7 +200,8 @@ namespace GlassGuide
                     radiusMeters,
                     8,
                     results => landmarks = results ?? new List<PoiResult>(),
-                    error => poiError = error));
+                    error => poiError = error,
+                    approximateOrigin: _gps.Quality == GpsService.LocationQuality.Approximate));
 
                 // An approximate city fix often has little inside 5 km. Widen
                 // once, immediately, instead of leaving the picker empty.
@@ -216,7 +217,8 @@ namespace GlassGuide
                         8,
                         results => landmarks = results ?? new List<PoiResult>(),
                         error => poiError = error,
-                        force: true));
+                        force: true,
+                        approximateOrigin: _gps.Quality == GpsService.LocationQuality.Approximate));
                     radiusMeters = 10000;
 
                     // Keep refreshes at the radius that actually produced
@@ -252,6 +254,7 @@ namespace GlassGuide
             }
 
             _presenter.ShowLandmarks(landmarks, StartNavigationTo, poiError);
+            _presenter.SelectNearestLandmarkForGlasses();
             _connection.MarkRouteReady(landmarks.Count + (curatedRoute != null ? 1 : 0));
             if (!_landmarkMonitorStarted)
             {
@@ -368,6 +371,7 @@ namespace GlassGuide
             _tts.SetMuted(settings.muteAudio);
             ApplyModeToCamera(CurrentMode);
             _presenter.SetMode(CurrentMode);
+            _presenter.SelectNearestLandmarkForGlasses();
             if (_infoPanel != null && CurrentMode != DeviceMode.Glasses)
             {
                 _infoPanel.Hide();
@@ -510,7 +514,8 @@ namespace GlassGuide
                 8,
                 found => results = found ?? new List<PoiResult>(),
                 failed => error = failed,
-                force: force));
+                force: force,
+                approximateOrigin: _gps.Quality == GpsService.LocationQuality.Approximate));
 
             if (string.IsNullOrWhiteSpace(error))
             {
@@ -519,6 +524,7 @@ namespace GlassGuide
                 _hasPoiOrigin = true;
                 _lastPoiQuality = _gps.Quality;
                 _presenter.ShowLandmarks(results, StartNavigationTo, null);
+                _presenter.SelectNearestLandmarkForGlasses();
                 _presenter.ShowToast("Landmarks updated for current location");
                 DiagnosticLog.Add("Landmarks", "Refreshed near " +
                                   latitude.ToString("F5", CultureInfo.InvariantCulture) + "," +
@@ -721,6 +727,34 @@ namespace GlassGuide
             _presenter.ShowMessage("Navigating to " + poi.title);
             DiagnosticLog.Add("Navigation", "Started navigation to " + poi.title);
         }
+
+#if UNITY_EDITOR
+        public void EditorSimulateStaraZagora()
+        {
+            if (_gps == null)
+            {
+                return;
+            }
+            _gps.SetMockPosition(42.4257d, 25.6343d, "Stara Zagora");
+            StartCoroutine(RefreshLandmarks(10000, true));
+            DiagnosticLog.Add("Editor", "Simulated position: Stara Zagora (Editor only).");
+        }
+
+        public void EditorSetHeading(float heading)
+        {
+            _gps?.SetEditorHeading(heading);
+        }
+
+        public string[] EditorLandmarkLabels()
+        {
+            return _presenter != null ? _presenter.GetLandmarkLabels() : Array.Empty<string>();
+        }
+
+        public void EditorSelectLandmark(int index)
+        {
+            _presenter?.SelectLandmark(index);
+        }
+#endif
 
         private void OnDestroy()
         {
