@@ -49,6 +49,7 @@ namespace GlassGuide
         private bool _redetectRunning;
         private bool _startupRunning;
         private bool _landmarkMonitorStarted;
+        private bool _testDataMode;
         private GpsService.LocationQuality _lastPoiQuality = GpsService.LocationQuality.Unknown;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -128,6 +129,7 @@ namespace GlassGuide
             };
             _presenter.RedetectCallback = RequestLandmarkRedetection;
             _presenter.RetryStartupCallback = RetryStartup;
+            _presenter.UseTestDataCallback = UseTestData;
 
             _gps.StartService();
             BeginStartup();
@@ -157,10 +159,16 @@ namespace GlassGuide
         {
             // Steps 7-8 need the location result and are finished below, so
             // waiting for IsProcessComplete here would deadlock on step 7.
-            while (!_connection.IsLocationStageComplete && !_connection.IsProcessFailed)
+            while (!_connection.IsLocationStageComplete && !_connection.IsProcessFailed && !_testDataMode)
             {
                 _connection.Update();
                 yield return null;
+            }
+
+            if (_testDataMode)
+            {
+                _startupRunning = false;
+                yield break;
             }
 
             if (_connection.IsProcessFailed)
@@ -176,6 +184,12 @@ namespace GlassGuide
                 route => curatedRoute = route,
                 error => DiagnosticLog.Add("Route", error)));
 
+            if (_testDataMode)
+            {
+                _startupRunning = false;
+                yield break;
+            }
+
             if (curatedRoute != null)
             {
                 _guide.SetRoute(curatedRoute);
@@ -190,7 +204,7 @@ namespace GlassGuide
             List<PoiResult> landmarks = new List<PoiResult>();
             string poiError = null;
             int radiusMeters = Mathf.RoundToInt(_settings.searchRadiusKm * 1000f);
-            if (_gps.HasFix)
+            if (_gps.HasSearchableLocation)
             {
                 _connection.MarkLandmarksStarted();
 
@@ -198,14 +212,14 @@ namespace GlassGuide
                     _gps.Latitude,
                     _gps.Longitude,
                     radiusMeters,
-                    8,
+                    5,
                     results => landmarks = results ?? new List<PoiResult>(),
                     error => poiError = error,
                     approximateOrigin: _gps.Quality == GpsService.LocationQuality.Approximate));
 
                 // An approximate city fix often has little inside 5 km. Widen
                 // once, immediately, instead of leaving the picker empty.
-                if (string.IsNullOrWhiteSpace(poiError) && landmarks.Count == 0 && radiusMeters < 10000)
+                if (string.IsNullOrWhiteSpace(poiError) && landmarks.Count < 5 && radiusMeters < 10000)
                 {
                     DiagnosticLog.Add("Landmarks", "No results at " + radiusMeters +
                                                    " m; widening to 10000 m.");
@@ -214,7 +228,7 @@ namespace GlassGuide
                         _gps.Latitude,
                         _gps.Longitude,
                         10000,
-                        8,
+                        5,
                         results => landmarks = results ?? new List<PoiResult>(),
                         error => poiError = error,
                         force: true,
@@ -249,8 +263,8 @@ namespace GlassGuide
             }
             else
             {
-                poiError = "No location fix yet";
-                _connection.MarkLandmarksSkipped("No location fix; landmarks were not invented.");
+                poiError = "No GPS location found. Turn on location on your phone, or choose demo data in the Unity Editor.";
+                _connection.MarkLandmarksSkipped("No device GPS location; live landmark search was not started.");
             }
 
             _presenter.ShowLandmarks(landmarks, StartNavigationTo, poiError);
@@ -278,6 +292,13 @@ namespace GlassGuide
             }
 
             DiagnosticLog.Add("Startup", "Retrying startup checks after user action.");
+#if UNITY_EDITOR
+            if (_testDataMode)
+            {
+                _gps.ClearEditorMockPosition();
+            }
+#endif
+            _testDataMode = false;
             _presenter.ResetForStartupRetry();
             _connection.Initialize(_gps, _settings);
             _hasPoiOrigin = false;
@@ -390,7 +411,7 @@ namespace GlassGuide
             {
                 yield return new WaitForSecondsRealtime(5f);
 
-                if (_poiRefreshRunning || _gps == null || !_gps.HasFix)
+                if (_poiRefreshRunning || _gps == null || !_gps.HasSearchableLocation || _testDataMode)
                 {
                     continue;
                 }
@@ -440,7 +461,7 @@ namespace GlassGuide
             }
 
             _redetectRunning = true;
-            bool hadFix = _gps.HasFix;
+            bool hadFix = _gps.HasSearchableLocation;
             double previousLatitude = hadFix ? _gps.Latitude : 0d;
             double previousLongitude = hadFix ? _gps.Longitude : 0d;
             GpsService.LocationQuality previousQuality = _gps.Quality;
@@ -451,7 +472,7 @@ namespace GlassGuide
             while (Time.realtimeSinceStartup < deadline)
             {
                 yield return new WaitForSecondsRealtime(0.5f);
-                if (!_gps.HasFix)
+                if (!_gps.HasSearchableLocation)
                 {
                     continue;
                 }
@@ -489,12 +510,12 @@ namespace GlassGuide
                 yield break;
             }
 
-            if (_gps == null || !_gps.HasFix)
+            if (_gps == null || !_gps.HasSearchableLocation)
             {
-                DiagnosticLog.Add("Landmarks", "Refresh skipped: no location fix.");
+                DiagnosticLog.Add("Landmarks", "Refresh skipped: no device GPS location.");
                 if (_presenter != null)
                 {
-                    _presenter.ShowToast("No location fix yet");
+                    _presenter.ShowToast("No GPS location yet");
                 }
 
                 yield break;
@@ -511,7 +532,7 @@ namespace GlassGuide
                 latitude,
                 longitude,
                 radiusMeters,
-                8,
+                5,
                 found => results = found ?? new List<PoiResult>(),
                 failed => error = failed,
                 force: force,
@@ -726,6 +747,61 @@ namespace GlassGuide
             _guide.StartTour();
             _presenter.ShowMessage("Navigating to " + poi.title);
             DiagnosticLog.Add("Navigation", "Started navigation to " + poi.title);
+        }
+
+        private void UseTestData()
+        {
+#if UNITY_EDITOR
+            if (_presenter == null || _gps == null)
+            {
+                return;
+            }
+
+            _testDataMode = true;
+            const double demoLatitude = 42.4257d;
+            const double demoLongitude = 25.6343d;
+            _gps.SetMockPosition(demoLatitude, demoLongitude, "Stara Zagora · DEMO");
+
+            string[] names =
+            {
+                "State Opera Stara Zagora",
+                "Regional History Museum",
+                "Antique Forum Augusta Traiana",
+                "Zahari Knyazheski Regional Library",
+                "Neolithic Dwellings Museum"
+            };
+            double[] bearings = { 12d, 78d, 145d, 225d, 305d };
+            double[] distances = { 180d, 320d, 510d, 760d, 980d };
+            List<PoiResult> demoPlaces = new List<PoiResult>(names.Length);
+            for (int i = 0; i < names.Length; i++)
+            {
+                (double Latitude, double Longitude) point = GeoMath.DestinationPoint(
+                    demoLatitude, demoLongitude, bearings[i], distances[i]);
+                demoPlaces.Add(new PoiResult
+                {
+                    title = names[i],
+                    extract = "Simulated place for testing the GlassGuide interface and navigation. This is demo content, not a live landmark result.",
+                    latitude = point.Latitude,
+                    longitude = point.Longitude,
+                    distanceMeters = distances[i],
+                    distanceApproximate = true,
+                    pageId = "demo-" + i
+                });
+            }
+
+            _presenter.ShowLandmarks(
+                demoPlaces,
+                StartNavigationTo,
+                "Demo locations are simulated and are not fetched from your current position.",
+                true);
+            _connection?.MarkLandmarksDone(demoPlaces.Count);
+            _connection?.MarkRouteReady(demoPlaces.Count);
+            _presenter.SelectNearestLandmarkForGlasses();
+            _presenter.ShowToast("Demo places loaded · location and distances are simulated");
+            DiagnosticLog.Add("Landmarks", "Loaded five explicitly requested Editor demo places.");
+#else
+            _presenter?.ShowToast("Demo data is available in the Unity Editor only.");
+#endif
         }
 
 #if UNITY_EDITOR

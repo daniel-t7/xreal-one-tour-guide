@@ -1057,3 +1057,53 @@
 .toast.icon-info {
   background-position: 12px center;
 }
+
+.gps-prompt {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding-left: 24px;
+  padding-right: 24px;
+  background-color: rgba(3, 8, 12, 0.78);
+}
+
+.gps-prompt.active {
+  display: flex;
+}
+
+.gps-prompt-card {
+  width: 100%;
+  max-width: 430px;
+  flex-direction: column;
+  padding: 24px;
+  background-color: var(--panel-solid);
+  border-radius: var(--radius);
+  border-width: 1px;
+  border-color: var(--muted);
+}
+
+.gps-prompt-title {
+  color: var(--text);
+  font-size: var(--fs-title);
+  -unity-font-style: bold;
+  white-space: normal;
+  margin-bottom: var(--s2);
+}
+
+.gps-prompt-message {
+  color: var(--muted);
+  font-size: var(--fs-body);
+  white-space: normal;
+  margin-bottom: var(--s3);
+}
+
+.gps-prompt-button {
+  align-self: stretch;
+  margin-right: 0;
+  margin-bottom: 0;
+}

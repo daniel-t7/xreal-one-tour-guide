@@ -41,7 +41,7 @@ namespace GlassGuide
     public sealed class PoiService : MonoBehaviour, IPoiService
     {
         private const string Endpoint = "https://en.wikipedia.org/w/api.php";
-        private const int MaxResultsPerRequest = 20;
+        private const int MaxResultsPerRequest = 50;
 
         private static readonly string[] ExcludedTitleParts =
         {

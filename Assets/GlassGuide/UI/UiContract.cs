@@ -35,6 +35,7 @@ namespace GlassGuide.UI
         SelectLandmark,
         RetryLandmarks,
         UseTenKmRadius,
+        UseTestData,
         RetryStartup,
         OpenAppSettings,
         SetMode,
@@ -115,6 +116,10 @@ namespace GlassGuide.UI
         public string Failure = string.Empty;
         public bool StartupFailed;
         public bool HasFix;
+        public bool HasGps;
+        public bool GpsCheckComplete;
+        public bool CanUseTestData;
+        public bool IsDemoData;
         public float ElapsedSeconds;
 
         public UiStep[] Steps = Array.Empty<UiStep>();

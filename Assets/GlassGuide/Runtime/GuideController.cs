@@ -167,7 +167,7 @@ namespace GlassGuide
                 return;
             }
 
-            if (_gps == null || !_gps.HasFix)
+            if (_gps == null || !_gps.HasNavigationLocation)
             {
                 DistanceToCurrent = float.PositiveInfinity;
                 return;

@@ -10,7 +10,7 @@ Target: Unity 6 Android app for XREAL One, using GPS and head-tracked UI.
 - Build the scene hierarchy at runtime from `Bootstrap.cs`; no required Inspector drag-and-drop.
 - No API keys in source or tracked config. Network services activate only when local credentials exist.
 - No per-frame heap allocations in `Update`/`LateUpdate`.
-- Mock GPS is Editor-only (`#if UNITY_EDITOR`); player builds always use real GPS.
+- Mock GPS is Editor-only (`#if UNITY_EDITOR`); IP city estimates never count as a GPS fix for place search.
 - There is no built-in fallback route. Device builds load only `StreamingAssets/route.json`.
 
 ## Phase 0 - Project unblock [Done]
@@ -46,6 +46,7 @@ Files (runtime, in this order):
    Mock GPS flags are forced off in player builds and mocked only in the Editor.
 4. `GpsService.cs` - granular permission flow, Unity `Input.location` startup that waits
    for `LocationServiceStatus.Running`, `Input.compass` heading, Editor mock modes,
+   and separate device-location vs IP-estimate status,
    heading calibration, and explicit Denied/Failed states for the HUD.
 5. `TtsService.cs` - Android TTS queue, no interruption, English default,
    Editor log-only fallback.
@@ -81,7 +82,9 @@ Verification:
 ## Phase 2 - Landmark enrichment and narration [Wired]
 
 - [x] Wikipedia GeoSearch behind `IPoiService`, defaulting to `en.wikipedia.org`, filtered
-  to landmark-like titles, and throttled to at most one request every `MinIntervalSeconds`.
+  to landmark-like titles, sorted by distance, limited to five, and throttled to at most one request every `MinIntervalSeconds`.
+- [x] Live place search requires a current fused/device GPS location; IP city estimates are not used as the user's position.
+- [x] In Editor, missing GPS or a failed/empty live search shows an explicit `View test data` dialog. It loads five labeled Stara Zagora demo places only after the user taps it.
 - [x] `IGuideLlm` calls OpenRouter Chat Completions with a free model and summarizes the Wikipedia extract only.
 - [x] Unity Editor reads ignored project-root `.env`; Android builds can use a locally provisioned `glassguide.llm.json` in `Application.persistentDataPath`.
 - [x] The same final fact text is shown in phone/glasses UI and narrated once; Wikipedia text is the fallback.

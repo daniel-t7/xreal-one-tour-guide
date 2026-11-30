@@ -190,5 +190,12 @@
       </ui:VisualElement>
       <ui:Label name="Toast" text="" class="toast icon-info" />
     </ui:VisualElement>
+    <ui:VisualElement name="GpsPrompt" class="gps-prompt">
+      <ui:VisualElement class="gps-prompt-card">
+        <ui:Label name="GpsPromptTitle" text="GPS location not found" class="gps-prompt-title" />
+        <ui:Label name="GpsPromptMessage" text="Turn on location on your phone, or load demo places to test the app in Unity Editor." class="gps-prompt-message" />
+        <ui:Button name="UseTestData" text="View test data" class="button primary gps-prompt-button" />
+      </ui:VisualElement>
+    </ui:VisualElement>
   </ui:VisualElement>
 </ui:UXML>

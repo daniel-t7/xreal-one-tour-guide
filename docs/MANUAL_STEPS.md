@@ -58,6 +58,15 @@ Device: XREAL One glasses + compatible Android phone (API 29+)
    - `GlassGuide HUD` (Canvas, ScreenSpaceCamera with `GlassGuide Camera` at plane distance 1.5 m)
    - `GlassGuide Info Panel` (Canvas, WorldSpace)
 
+### 2.1.1 No GPS and explicit demo data
+1. In Unity Editor, enter Play mode without setting an Editor mock position.
+2. Wait for the location check to finish. IP-based city estimates must not be used for place search.
+3. **Verify**: a `GPS location not found` dialog appears with a `View test data` button.
+4. Click `View test data`.
+5. **Verify**: five Stara Zagora sample places appear, each labeled `DEMO DATA`; the UI identifies the location as simulated.
+6. Select a sample place and verify that the navigation arrow and distance use its simulated coordinates.
+7. Retry startup or restart Play mode to clear the demo location. With real device GPS, the dialog should not appear and the list should contain up to five nearest fetched places.
+
 ### 2.2 HUD and UI
 1. **Game view** shows:
    - Top-left: Status panel (MOCK, GPS fix ±3 m, Heading, TTS ready).

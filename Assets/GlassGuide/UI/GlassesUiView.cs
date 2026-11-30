@@ -265,9 +265,11 @@ namespace GlassGuide.UI
             bool waiting = !state.HasFix;
             _waiting.gameObject.SetActive(waiting);
             _spinner.gameObject.SetActive(waiting);
-            _waiting.text = string.IsNullOrEmpty(state.City) || state.City == "Locating…"
-                ? state.Status
-                : state.City + "\n" + state.Status;
+            _waiting.text = state.CanUseTestData
+                ? "GPS location not found.\nOpen the phone view to load demo places."
+                : string.IsNullOrEmpty(state.City) || state.City == "Locating…"
+                    ? state.Status
+                    : state.City + "\n" + state.Status;
             _city.gameObject.SetActive(!waiting);
             _destination.gameObject.SetActive(!waiting);
             _distance.gameObject.SetActive(!waiting);

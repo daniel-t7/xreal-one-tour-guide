@@ -303,7 +303,7 @@ namespace GlassGuide
                 return;
             }
 
-            if (state.elapsedSeconds > 5f)
+            if (state.elapsedSeconds > 3f)
             {
                 state.state = StepStateEnum.Skipped;
                 state.detail = "Network fix unavailable; trying IP approximation";
@@ -312,30 +312,32 @@ namespace GlassGuide
 
         private void UpdateIpApproximate(StepState state)
         {
-            if (_gps.HasFix && _gps.Provider == "IP approximation")
+            if (_gps.HasSearchableLocation)
             {
-                state.state = StepStateEnum.Done;
-                state.detail = "Approximate city-level position from IP";
+                state.state = StepStateEnum.Skipped;
+                state.detail = "Device location is available";
                 return;
             }
 
-            if (state.elapsedSeconds > 6f)
+            if (state.elapsedSeconds > 1.5f)
             {
                 state.state = StepStateEnum.Skipped;
-                state.detail = _gps.HasFix ? "Not needed; device fix available" : "No IP response; waiting for GPS";
+                state.detail = _gps.HasFix
+                    ? "IP estimate is not precise enough to find nearby places"
+                    : "No IP estimate; waiting for device GPS";
             }
         }
 
         private void UpdatePreciseGps(StepState state)
         {
-            if (!_gps.HasFix && state.elapsedSeconds > 30f)
+            if (!_gps.HasSearchableLocation && state.elapsedSeconds > 5f)
             {
-                state.state = StepStateEnum.Failed;
-                state.detail = "No usable location fix. Check permission and location services.";
+                state.state = StepStateEnum.Skipped;
+                state.detail = "GPS not found; enable location or use Editor test data";
                 return;
             }
 
-            if (_gps.Quality == GpsService.LocationQuality.Precise && _gps.GeofenceAllowed)
+            if (_gps.HasSearchableLocation && _gps.Quality == GpsService.LocationQuality.Precise && _gps.GeofenceAllowed)
             {
                 state.state = StepStateEnum.Done;
                 state.detail = _gps.QualityString;
@@ -344,7 +346,7 @@ namespace GlassGuide
 
             // Any real fix is enough to continue. Do not hold the picker for
             // sub-50 m refinement; MonitorLandmarks refreshes when it arrives.
-            if (_gps.HasFix && state.elapsedSeconds > 2f)
+            if (_gps.HasSearchableLocation && state.elapsedSeconds > 2f)
             {
                 state.state = StepStateEnum.Done;
                 state.detail = "Using " + _gps.QualityString + (_gps.GeofenceAllowed
@@ -353,7 +355,7 @@ namespace GlassGuide
                 return;
             }
 
-            state.detail = _gps.HasFix
+            state.detail = _gps.HasSearchableLocation
                 ? "Refining accuracy below 50 m"
                 : "Waiting for a location fix";
         }

@@ -35,6 +35,7 @@ namespace GlassGuide
         private string _landmarkError = string.Empty;
         private bool _autoOpenPicker;
         private bool _landmarksReady;
+        private bool _demoDataActive;
         private float _startupStart = Time.realtimeSinceStartup;
         private float _nextPoll;
 
@@ -42,6 +43,7 @@ namespace GlassGuide
         public Action<int> RefreshLandmarksRadiusCallback;
         public Action RedetectCallback;
         public Action RetryStartupCallback;
+        public Action UseTestDataCallback;
         public Action<AppSettings> SettingsChangedCallback;
 
         public void Initialize(
@@ -168,9 +170,20 @@ namespace GlassGuide
             _state.ReduceMotion = _settings.reduceMotion;
             _state.ArrowSize = _settings.arrowSize;
             _state.SearchRadiusKm = _settings.searchRadiusKm;
-            _state.City = string.IsNullOrEmpty(_gps.CityName) ? "Locating…" : _gps.CityName;
-            _state.Quality = _gps.QualityString;
-            _state.HasFix = _gps.HasFix;
+            _state.City = _demoDataActive
+                ? "Stara Zagora · DEMO"
+                : _gps.HasGpsLocation
+                    ? string.IsNullOrEmpty(_gps.CityName) ? "Locating…" : _gps.CityName
+                    : "GPS required";
+            _state.Quality = _demoDataActive ? "Demo location" : _gps.HasGpsLocation ? _gps.QualityString : "Unknown";
+            _state.HasFix = _gps.HasNavigationLocation;
+            _state.HasGps = _gps.HasGpsLocation;
+            _state.GpsCheckComplete = _connection.IsLocationStageComplete || _connection.IsProcessFailed;
+            _state.IsDemoData = _demoDataActive;
+            _state.CanUseTestData = Application.isEditor && _state.GpsCheckComplete && !_demoDataActive &&
+                                    ((!_state.HasGps && !_landmarksReady) ||
+                                     (_landmarksReady && _landmarks.Count == 0 &&
+                                      !string.IsNullOrWhiteSpace(_landmarkError)));
             _state.Failure = _connection.FailureReason;
             _state.StartupFailed = _connection.IsProcessFailed;
             _state.ElapsedSeconds = Time.realtimeSinceStartup - _startupStart;
@@ -242,7 +255,9 @@ namespace GlassGuide
                     i,
                     poi.title,
                     FormatDistance(poi, DistanceToLandmark(poi)),
-                    string.IsNullOrEmpty(poi.extract) ? string.Empty : poi.extract);
+                    _demoDataActive
+                        ? "DEMO DATA · " + (string.IsNullOrEmpty(poi.extract) ? "simulated place" : poi.extract)
+                        : string.IsNullOrEmpty(poi.extract) ? string.Empty : poi.extract);
             }
         }
 
@@ -284,7 +299,7 @@ namespace GlassGuide
                 return 0d;
             }
 
-            if (_gps != null && _gps.HasFix &&
+            if (_gps != null && _gps.HasNavigationLocation &&
                 (Math.Abs(poi.latitude) > 1e-6d || Math.Abs(poi.longitude) > 1e-6d))
             {
                 return GeoMath.HaversineDistance(
@@ -306,7 +321,7 @@ namespace GlassGuide
             _state.Destination = navigating ? waypoint.name : string.Empty;
             _state.Distance = atDestination
                 ? "Arrived"
-                : navigating && _gps.HasFix ? FormatDistance(_guide.DistanceToCurrent) : "Waiting for GPS";
+                : navigating && _gps.HasNavigationLocation ? FormatDistance(_guide.DistanceToCurrent) : "Waiting for GPS";
             _state.ProgressToDestination = navigating ? _guide.ProgressToCurrent : 0f;
             _state.AudioSpeaking = _tts != null && _tts.IsSpeaking;
             _state.FactSummary = atDestination ? waypoint.text ?? string.Empty : string.Empty;
@@ -325,7 +340,7 @@ namespace GlassGuide
                 _state.NavigationInstruction = "You’ve arrived";
                 _state.InfoLine = _state.AudioSpeaking ? "Your audio guide is speaking." : "Your audio guide is ready to replay.";
             }
-            else if (!_gps.HasFix)
+            else if (!_gps.HasNavigationLocation)
             {
                 _state.BearingDegrees = 0f;
                 _state.NavigationInstruction = "Waiting for your location";
@@ -406,10 +421,11 @@ namespace GlassGuide
             return report.ToString();
         }
 
-        public void ShowLandmarks(List<PoiResult> landmarks, Action<PoiResult> onSelect, string error)
+        public void ShowLandmarks(List<PoiResult> landmarks, Action<PoiResult> onSelect, string error, bool demoData = false)
         {
             _selectLandmark = onSelect;
             _landmarks = landmarks ?? new List<PoiResult>();
+            _demoDataActive = demoData;
             _landmarksReady = true;
             _landmarkError = error ?? string.Empty;
             if (string.IsNullOrEmpty(_landmarkError) && _landmarks.Count == 0 && _curatedAction == null)
@@ -479,6 +495,7 @@ namespace GlassGuide
             _state.Failure = string.Empty;
             _state.StartupFailed = false;
             _landmarksReady = false;
+            _demoDataActive = false;
             _autoOpenPicker = false;
             _curatedAction = null;
             _curatedName = null;
@@ -561,6 +578,9 @@ namespace GlassGuide
                     _settings.searchRadiusKm = 10f;
                     SettingsChangedCallback?.Invoke(_settings);
                     RefreshLandmarksRadiusCallback?.Invoke(10000);
+                    break;
+                case UiAction.UseTestData:
+                    UseTestDataCallback?.Invoke();
                     break;
                 case UiAction.RetryStartup:
                     RetryStartupCallback?.Invoke();

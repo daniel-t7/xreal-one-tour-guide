@@ -51,6 +51,9 @@ namespace GlassGuide.UI
         private Label _pickerError;
         private VisualElement _pickerEmpty;
         private VisualElement _emptyActions;
+        private VisualElement _gpsPrompt;
+        private Label _gpsPromptTitle;
+        private Label _gpsPromptMessage;
         private NotificationBadge _landmarkBadge;
         private ScrollView _landmarkList;
         private VisualElement _landmarkContainer;
@@ -184,6 +187,9 @@ namespace GlassGuide.UI
             _pickerError = _root.Q<Label>("PickerError");
             _pickerEmpty = _root.Q<VisualElement>("PickerEmpty");
             _emptyActions = _root.Q<VisualElement>("EmptyActions");
+            _gpsPrompt = _root.Q<VisualElement>("GpsPrompt");
+            _gpsPromptTitle = _root.Q<Label>("GpsPromptTitle");
+            _gpsPromptMessage = _root.Q<Label>("GpsPromptMessage");
             _landmarkBadge = _root.Q<NotificationBadge>("LandmarkCount");
             _landmarkList = _root.Q<ScrollView>("LandmarkList");
             _landmarkContainer = _landmarkList != null ? _landmarkList.contentContainer : null;
@@ -233,6 +239,7 @@ namespace GlassGuide.UI
             Bind("OpenAppSettings", UiAction.OpenAppSettings);
             Bind("PickerRetry", UiAction.RetryLandmarks);
             Bind("PickerRadius", UiAction.UseTenKmRadius);
+            Bind("UseTestData", UiAction.UseTestData);
             Bind("PickerSettings", UiAction.OpenSettings);
             Bind("NavPlaces", UiAction.OpenPlaces);
             Bind("NavSettings", UiAction.OpenSettings);
@@ -488,6 +495,11 @@ namespace GlassGuide.UI
             RenderSteps(state.Steps);
 
             Set(_pickerCity, string.IsNullOrEmpty(state.City) ? "Locating..." : state.City);
+            _gpsPrompt?.EnableInClassList("active", state.CanUseTestData);
+            Set(_gpsPromptTitle, state.HasGps ? "Nearby places are unavailable" : "GPS location not found");
+            Set(_gpsPromptMessage, state.HasGps
+                ? "Places could not be fetched for your current location. You can try again or load sample places in the Unity Editor."
+                : "Turn on location on your phone to find places around you. In the Unity Editor, choose View test data to load simulated places.");
             int landmarkCount = state.Landmarks != null ? state.Landmarks.Length : 0;
             bool empty = landmarkCount == 0;
             _landmarkBadge?.SetCount(empty ? 0 : landmarkCount);
@@ -501,7 +513,9 @@ namespace GlassGuide.UI
             RenderLandmarks(state.Landmarks);
 
             Set(_destination, state.HasDestination ? state.Destination : "Walking tour");
-            Set(_mapCaption, state.HasFix ? "LIVE · DIRECT GUIDANCE" : "WAITING FOR GPS");
+            Set(_mapCaption, state.IsDemoData
+                ? "DEMO · SIMULATED GUIDANCE"
+                : state.HasFix ? "LIVE · DIRECT GUIDANCE" : "WAITING FOR GPS");
             Set(_navInstruction, state.NavigationInstruction);
             Set(_distance, state.HasDestination ? state.Distance : "—");
             Set(_navProgressText, !state.HasDestination

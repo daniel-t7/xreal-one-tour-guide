@@ -23,6 +23,15 @@ namespace GlassGuide
 
         public bool IsRunning { get; private set; }
         public bool HasFix { get; private set; }
+        /// <summary>Location supplied by the device, excluding IP geolocation and Editor mocks.</summary>
+        public bool HasGpsLocation => HasFix && !IsMock &&
+                                      (string.Equals(Provider, "Fused location", StringComparison.OrdinalIgnoreCase) ||
+                                       string.Equals(Provider, "Device GPS", StringComparison.OrdinalIgnoreCase));
+        /// <summary>A device location or an explicitly selected Editor mock position.</summary>
+        public bool HasNavigationLocation => HasGpsLocation || (HasFix && IsMock);
+        /// <summary>A real device location or a manually chosen Editor test location.</summary>
+        public bool HasSearchableLocation => HasGpsLocation ||
+                                             (Application.isEditor && HasFix && IsMock);
         public bool HasHeading => _hasCompass || (Application.isEditor && _northCalibrated);
         public float RawHeading { get; private set; }
         public float NorthOffsetDegrees => _northOffset;
@@ -742,6 +751,29 @@ namespace GlassGuide
                 RefreshStatus();
             }
             DiagnosticLog.Add("Editor", "Manual mock position set (Editor only).");
+        }
+
+        public void ClearEditorMockPosition()
+        {
+            if (_settings != null)
+            {
+                _settings.mockGps = false;
+                _settings.useFixedMockPosition = false;
+            }
+
+            if (!IsMock)
+            {
+                return;
+            }
+
+            IsMock = false;
+            HasFix = false;
+            Quality = LocationQuality.Unknown;
+            AccuracyMeters = 0f;
+            Provider = "None";
+            CityName = string.Empty;
+            Status = "Waiting for device location";
+            DiagnosticLog.Add("Editor", "Cleared Editor mock position.");
         }
 
         public void SetEditorHeading(float heading)
