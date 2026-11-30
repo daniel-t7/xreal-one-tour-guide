@@ -4,7 +4,8 @@
     "references": [
         "UnityEngine.UI",
         "UnityEngine.UIElementsModule",
-        "Unity.TextMeshPro"
+        "Unity.TextMeshPro",
+        "UnityUIToolkitExtensions"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -1,5 +1,6 @@
-<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uitk="UnityUIToolkit.Extensions" editor-extension-mode="False">
   <ui:VisualElement name="Root" class="root">
+    <Style src="/Packages/com.unity.uitoolkitextensions/Runtime/Styles/UIToolkitExtensionsControlStyles.uss" />
     <Style src="GlassGuideTokens.uss" />
     <Style src="GlassGuidePhone.uss" />
     <ui:VisualElement name="SafeArea" class="safe-area">
@@ -11,17 +12,19 @@
               <ui:Label name="ConnectCity" text="Finding your location" class="status-title" />
               <ui:Label name="ConnectStatus" text="Finding your location" class="status-message" />
               <ui:Label name="ConnectQuality" text="" class="chip" />
+              <uitk:StepProgressBar name="StartupProgress" class="startup-progress" current-steps="0" max-steps="8" />
               <ui:VisualElement name="ConnectFailure" class="failure">
+                <ui:VisualElement class="failure-icon" />
                 <ui:Label name="FailureText" text="" class="status-message danger" />
               </ui:VisualElement>
             </ui:VisualElement>
           </ui:VisualElement>
           <ui:VisualElement class="screen-footer status-footer">
             <ui:VisualElement name="ConnectActions" class="footer-actions">
-              <ui:Button name="RetryStartup" text="Retry" class="button primary" />
-              <ui:Button name="OpenAppSettings" text="Open settings" class="button secondary" />
+              <ui:Button name="RetryStartup" text="Retry" class="button primary icon-replay" />
+              <ui:Button name="OpenAppSettings" text="Open settings" class="button secondary icon-cog" />
             </ui:VisualElement>
-            <ui:Button name="DetailsToggle" text="Details" class="link details-toggle" />
+            <ui:Button name="DetailsToggle" text="Details" class="link details-toggle icon-chevron-down" />
             <ui:VisualElement name="DetailsPanel" class="details-panel">
               <ui:ScrollView name="StepList" class="details-list" />
             </ui:VisualElement>
@@ -30,29 +33,30 @@
 
         <ui:VisualElement name="LandmarkPicker" class="screen">
           <ui:VisualElement class="screen-header picker-header">
-            <ui:Label text="Places near you" class="title" />
-            <ui:Button name="PickerSettings" text="Settings" class="button" />
+            <ui:Label text="Places near you" class="title icon-pin" />
+            <uitk:NotificationBadge name="LandmarkCount" class="picker-count" count="0" />
+            <ui:Button name="PickerSettings" text="Settings" class="button icon-cog" />
           </ui:VisualElement>
           <ui:VisualElement class="screen-body list-body">
             <ui:Label name="PickerCity" text="" class="caption picker-city" />
             <ui:ScrollView name="LandmarkList" class="list" />
             <ui:VisualElement name="PickerEmpty" class="empty">
-              <ui:Label name="PickerError" text="" class="status-message" />
+              <ui:Label name="PickerError" text="" class="status-message icon-info" />
             </ui:VisualElement>
           </ui:VisualElement>
           <ui:VisualElement class="screen-footer empty-footer">
             <ui:VisualElement name="EmptyActions" class="footer-actions">
-              <ui:Button name="PickerRetry" text="Try again" class="button primary" />
-              <ui:Button name="PickerRadius" text="Wider search" class="button secondary" />
+              <ui:Button name="PickerRetry" text="Try again" class="button primary icon-replay" />
+              <ui:Button name="PickerRadius" text="Wider search" class="button secondary icon-search" />
             </ui:VisualElement>
           </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="Navigation" class="screen">
           <ui:VisualElement class="screen-header nav-header">
-            <ui:Button name="NavPlaces" text="&lt; Places" class="button" />
-            <ui:Label name="Destination" text="No destination yet" class="title" />
-            <ui:Button name="NavSettings" text="Settings" class="button" />
+            <ui:Button name="NavPlaces" text="Places" class="button icon-back" />
+            <ui:Label name="Destination" text="No destination yet" class="title icon-pin" />
+            <ui:Button name="NavSettings" text="Settings" class="button icon-cog" />
           </ui:VisualElement>
           <ui:VisualElement class="screen-body nav-body">
             <ui:VisualElement class="hero">
@@ -64,14 +68,14 @@
           <ui:VisualElement class="screen-footer nav-footer">
             <ui:VisualElement name="FactSheet" class="sheet">
               <ui:VisualElement name="SheetCollapsed" class="sheet-collapsed">
-                <ui:Button name="SheetToggle" text="Expand" class="button sheet-handle" />
-                <ui:Label name="Info" text="" class="fact" />
+                <ui:Button name="SheetToggle" text="Expand" class="button sheet-handle icon-chevron-down" />
+                <ui:Label name="Info" text="" class="fact icon-info" />
               </ui:VisualElement>
               <ui:VisualElement name="SheetExpanded" class="sheet-expanded">
                 <ui:Label name="FactFull" text="" class="body-text" />
                 <ui:VisualElement class="sheet-actions">
-                  <ui:Button name="ReplayAudio" text="Replay audio" class="button" />
-                  <ui:Button name="NavMute" text="Mute" class="button" />
+                  <ui:Button name="ReplayAudio" text="Replay audio" class="button icon-replay" />
+                  <ui:Button name="NavMute" text="Mute" class="button icon-sound" />
                 </ui:VisualElement>
               </ui:VisualElement>
             </ui:VisualElement>
@@ -81,11 +85,11 @@
         <ui:VisualElement name="Settings" class="screen settings-screen">
           <ui:VisualElement class="settings-header">
             <ui:Label text="Settings" class="title settings-title" />
-            <ui:Button name="SettingsClose" text="Done" class="button primary settings-done" />
+            <ui:Button name="SettingsClose" text="Done" class="button primary settings-done icon-close" />
           </ui:VisualElement>
           <ui:ScrollView name="SettingsScroll" class="settings-form-scroll">
             <ui:VisualElement class="settings-form">
-              <ui:Label text="Display" class="settings-section-title" />
+              <ui:Label text="Display" class="settings-section-title icon-device" />
               <ui:VisualElement class="settings-card">
                 <ui:VisualElement class="settings-row">
                   <ui:Label text="Mode" class="settings-label" />
@@ -120,12 +124,12 @@
                 </ui:VisualElement>
               </ui:VisualElement>
 
-              <ui:Label text="Guide" class="settings-section-title" />
+              <ui:Label text="Guide" class="settings-section-title icon-sound" />
               <ui:VisualElement class="settings-card">
                 <ui:VisualElement class="settings-row">
                   <ui:Toggle name="VoiceGuideToggle" label="Voice guide" class="settings-toggle" />
                 </ui:VisualElement>
-                <ui:Button name="TestVoice" text="Test voice  ›" class="button settings-action" />
+                <ui:Button name="TestVoice" text="Test voice" class="button settings-action icon-sound" />
                 <ui:VisualElement class="settings-row">
                   <ui:Label text="Search radius" class="settings-label" />
                   <ui:VisualElement class="settings-segmented">
@@ -144,18 +148,18 @@
                 </ui:VisualElement>
               </ui:VisualElement>
 
-              <ui:Label text="Location" class="settings-section-title" />
+              <ui:Label text="Location" class="settings-section-title icon-pin" />
               <ui:VisualElement class="settings-card">
-                <ui:Button name="Redetect" text="Re-detect location  ›" class="button settings-action" />
+                <ui:Button name="Redetect" text="Re-detect location" class="button settings-action icon-pin" />
                 <ui:VisualElement class="settings-row settings-row-last">
                   <ui:Label name="HeadingText" text="Not calibrated" class="settings-label settings-status" />
-                  <ui:Button name="CalibrateNorth" text="Calibrate" class="button secondary settings-small-button" />
+                  <ui:Button name="CalibrateNorth" text="Calibrate" class="button secondary settings-small-button icon-replay" />
                 </ui:VisualElement>
               </ui:VisualElement>
 
-              <ui:Label text="Advanced" class="settings-section-title" />
+              <ui:Label text="Advanced" class="settings-section-title icon-info" />
               <ui:VisualElement class="settings-card">
-                <ui:Button name="OpenDiagnostics" text="Open diagnostics  ›" class="button settings-action settings-row-last" />
+                <ui:Button name="OpenDiagnostics" text="Open diagnostics" class="button settings-action settings-row-last icon-info" />
                 <ui:Label name="MockInfo" text="" class="settings-note" />
               </ui:VisualElement>
             </ui:VisualElement>
@@ -171,12 +175,12 @@
             </ui:ScrollView>
             <ui:VisualElement class="row">
               <ui:Button name="DiagCopy" text="Copy report" class="button primary" />
-              <ui:Button name="DiagClose" text="Done" class="button" />
+              <ui:Button name="DiagClose" text="Done" class="button icon-close" />
             </ui:VisualElement>
           </ui:VisualElement>
         </ui:VisualElement>
       </ui:VisualElement>
-      <ui:Label name="Toast" text="" class="toast" />
+      <ui:Label name="Toast" text="" class="toast icon-info" />
     </ui:VisualElement>
   </ui:VisualElement>
 </ui:UXML>

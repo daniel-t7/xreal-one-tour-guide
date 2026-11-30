@@ -134,6 +134,10 @@
   border-width: 2px;
 }
 
+.button.secondary:hover {
+  border-color: var(--accent);
+}
+
 .button.selected {
   background-color: var(--accent);
   color: var(--bg);
@@ -163,6 +167,81 @@
   flex-direction: row;
   align-items: center;
   flex-wrap: wrap;
+}
+
+/* Heroicons: shared sizing and tinting for the phone UI. */
+.icon-back,
+.icon-check,
+.icon-chevron-down,
+.icon-chevron-up,
+.icon-cog,
+.icon-close,
+.icon-device,
+.icon-info,
+.icon-pin,
+.icon-replay,
+.icon-search,
+.icon-sound,
+.icon-muted,
+.icon-warning,
+.failure-icon,
+.landmark-icon {
+  background-repeat: no-repeat;
+  background-position: left center;
+  background-size: 20px 20px;
+  -unity-background-image-tint-color: var(--text);
+}
+
+.icon-back { background-image: url("../Icons/Heroicons/chevron-left.svg"); }
+.icon-check { background-image: url("../Icons/Heroicons/check-circle.svg"); }
+.icon-chevron-down { background-image: url("../Icons/Heroicons/chevron-down.svg"); }
+.icon-chevron-up { background-image: url("../Icons/Heroicons/chevron-up.svg"); }
+.icon-cog { background-image: url("../Icons/Heroicons/cog-6-tooth.svg"); }
+.icon-close { background-image: url("../Icons/Heroicons/x-mark.svg"); }
+.icon-device { background-image: url("../Icons/Heroicons/device-phone-mobile.svg"); }
+.icon-info { background-image: url("../Icons/Heroicons/information-circle.svg"); }
+.icon-pin { background-image: url("../Icons/Heroicons/map-pin.svg"); }
+.icon-replay { background-image: url("../Icons/Heroicons/arrow-path.svg"); }
+.icon-search { background-image: url("../Icons/Heroicons/magnifying-glass.svg"); }
+.icon-sound { background-image: url("../Icons/Heroicons/speaker-wave.svg"); }
+.icon-muted { background-image: url("../Icons/Heroicons/speaker-x-mark.svg"); }
+.icon-warning { background-image: url("../Icons/Heroicons/exclamation-triangle.svg"); }
+
+.button.icon-back,
+.button.icon-check,
+.button.icon-chevron-down,
+.button.icon-chevron-up,
+.button.icon-cog,
+.button.icon-close,
+.button.icon-info,
+.button.icon-pin,
+.button.icon-replay,
+.button.icon-search,
+.button.icon-sound,
+.button.icon-muted,
+.button.icon-warning,
+.title.icon-pin,
+.fact.icon-info,
+.status-message.icon-info,
+.settings-section-title.icon-device,
+.settings-section-title.icon-info,
+.settings-section-title.icon-pin,
+.settings-section-title.icon-sound,
+.toast.icon-info {
+  padding-left: 42px;
+}
+
+.button.primary.icon-close,
+.button.primary.icon-replay {
+  -unity-background-image-tint-color: var(--bg);
+}
+
+.icon-check {
+  -unity-background-image-tint-color: var(--accent);
+}
+
+.icon-warning {
+  -unity-background-image-tint-color: var(--danger);
 }
 
 .status-body {
@@ -195,11 +274,42 @@
   font-size: var(--fs-caption);
 }
 
+.chip.icon-check,
+.chip.icon-warning {
+  padding-left: 38px;
+}
+
+.startup-progress {
+  width: 100%;
+  max-width: 340px;
+  margin-top: var(--s12);
+}
+
+.startup-progress .stepProgressBar__background {
+  height: 6px;
+  background-color: var(--panel-solid);
+  border-radius: 3px;
+}
+
+.startup-progress .stepProgressBar__fill {
+  height: 6px;
+  border-radius: 3px;
+}
+
 .failure {
   display: none;
   width: 100%;
   align-items: center;
   margin-top: var(--s12);
+}
+
+.failure-icon {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  margin-right: var(--s1);
+  background-position: center;
+  -unity-background-image-tint-color: var(--danger);
 }
 
 .failure.active {
@@ -253,16 +363,33 @@
 
 .step-icon {
   width: 24px;
+  height: 24px;
+  align-self: center;
   color: var(--muted);
-  font-size: var(--fs-body);
+  background-image: url("../Icons/Heroicons/arrow-path.svg");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 18px 18px;
+  -unity-background-image-tint-color: var(--muted);
 }
 
-.step.done .step-icon, .step.active-step .step-icon {
-  color: var(--accent);
+.step.done .step-icon {
+  background-image: url("../Icons/Heroicons/check-circle.svg");
+  -unity-background-image-tint-color: var(--accent);
+}
+
+.step.active-step .step-icon {
+  background-image: url("../Icons/Heroicons/arrow-path.svg");
+  -unity-background-image-tint-color: var(--accent);
 }
 
 .step.failed .step-icon {
-  color: var(--danger);
+  background-image: url("../Icons/Heroicons/exclamation-triangle.svg");
+  -unity-background-image-tint-color: var(--danger);
+}
+
+.step.skipped .step-icon {
+  background-image: url("../Icons/Heroicons/x-mark.svg");
 }
 
 .step-label {
@@ -292,6 +419,17 @@
 
 .picker-city {
   margin-bottom: var(--s12);
+}
+
+.picker-count {
+  margin-left: var(--s1);
+  margin-right: var(--s1);
+  margin-bottom: var(--s12);
+  background-color: var(--accent);
+}
+
+.picker-count .notificationBadge__count {
+  color: var(--bg);
 }
 
 .list {
@@ -324,6 +462,19 @@
   padding-bottom: var(--s2);
   min-height: 72px;
   margin-bottom: var(--s12);
+}
+
+.landmark:hover {
+  background-color: var(--panel-solid);
+}
+
+.landmark-icon {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  margin-right: var(--s12);
+  background-position: center;
+  -unity-background-image-tint-color: var(--accent);
 }
 
 .landmark-info {
@@ -413,12 +564,11 @@
 }
 
 .sheet-handle {
-  width: var(--touch);
+  width: 112px;
   height: var(--touch);
-  min-width: var(--touch);
+  min-width: 112px;
   min-height: var(--touch);
-  padding-left: 0;
-  padding-right: 0;
+  padding-right: var(--s1);
 }
 
 .fact {
@@ -552,6 +702,8 @@
 .settings-card {
   width: 100%;
   background-color: var(--panel);
+  border-width: 1px;
+  border-color: rgba(244, 247, 250, 0.06);
   border-radius: var(--radius);
   overflow: hidden;
 }

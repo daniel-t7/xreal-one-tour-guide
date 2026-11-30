@@ -29,7 +29,7 @@ GlassGuidePresenter  →  UiState  →  PhoneUiView
 | Път | Какво е | Да пипаш ли? |
 |---|---|---|
 | `Assets/` | Реалните Unity ресурси и C# код | Да |
-| `Packages/manifest.json` | Зависимости (URP, Input System, XREAL tarball) | Само ако сменяш пакет |
+| `Packages/manifest.json` | Зависимости (URP, Input System, XREAL tarball, UI Toolkit Extensions) | Само ако сменяш пакет |
 | `Packages/com.xreal.xr.tar.gz` | XREAL SDK | Не |
 | `ProjectSettings/` | Настройки на проекта (Input Handling, Android и т.н.) | Чрез Unity Inspector |
 | `docs/` | Markdown документация | Да |
@@ -70,10 +70,11 @@ Assets/GlassGuide/
 │  ├─ GlassesUiView.cs          ← C# HUD за очила (uGUI + TextMeshPro)
 │  ├─ NavGraphics.cs            ← Painter2D стрелка/миникарта/спинер за телефона
 │  ├─ GlassGuide.UI.asmdef
-│  └─ Resources/
-│     ├─ GlassGuidePhone.uxml   ← структура на телефонните екрани
-│     ├─ GlassGuidePhone.uss    ← стилове за телефона
-│     └─ GlassGuideTokens.uss   ← цветове/размери/шрифтове (CSS променливи)
+│  ├─ Resources/
+│  │  ├─ GlassGuidePhone.uxml   ← структура на телефонните екрани
+│  │  ├─ GlassGuidePhone.uss    ← стилове за телефона
+│  │  └─ GlassGuideTokens.uss   ← цветове/размери/шрифтове (CSS променливи)
+│  └─ Icons/Heroicons/          ← MIT подмножество от Heroicons v2.1.5 (SVG)
 ├─ Editor/                      ← само Unity Editor; не влиза в player build
 │  ├─ GlassesPreviewWindow.cs   ← менюто GlassGuide > Glasses Preview
 │  ├─ GlassesPreviewComposite.shader ← URP additive HUD compositing
@@ -82,6 +83,7 @@ Assets/GlassGuide/
 │  ├─ BuildScript.cs            ← GlassGuide > Build Android APK
 │  ├─ AndroidManifestPostprocessor.cs
 │  ├─ TmpEssentialsAutoImport.cs
+│  ├─ HeroiconsImporter.cs      ← SVG-та се импортират като UI Toolkit Vector Image
 │  └─ GlassGuide.Editor.asmdef
 ├─ Tests/EditMode/              ← EditMode тестове
 │  └─ GlassGuide.Tests.EditMode.asmdef
@@ -124,6 +126,8 @@ Assets/GlassGuide/
 - **Цветове, размери, padding, шрифтове:** `UI/Resources/GlassGuideTokens.uss` и `GlassGuidePhone.uss`.
 - **Свързване с данни и събития:** `UI/PhoneUiView.cs`. Търси `Q<Label>("Име")` / `Q<Button>("Име")` по `name=` от UXML.
 - **Векторна графика (стрелка, миникарта, спинер):** `UI/NavGraphics.cs` (Painter2D, без външни картинки).
+- **Иконки:** `UI/Icons/Heroicons/*.svg` се ползват през USS (`background-image`). `Editor/HeroiconsImporter.cs` ги държи като UI Toolkit Vector Image; не редактирай `.meta` на ръка.
+- **UI Toolkit Extensions:** `StepProgressBar` и `NotificationBadge` са от `com.unity.uitoolkitextensions`; общият stylesheet е свързан в UXML, а `GlassGuide.UI.asmdef` референцира `UnityUIToolkitExtensions`.
 - Името на файла в `Resources/` е част от кода: `Resources.Load<VisualTreeAsset>("GlassGuidePhone")`. Не го преименувай без да смениш и C#.
 
 ### 4.4 Glasses HUD
@@ -156,7 +160,7 @@ Assets/GlassGuide/
 
 | Assembly | Къде | Може да референцира |
 |---|---|---|
-| `GlassGuide.UI` | `UI/` | uGUI, UIElements, TextMeshPro |
+| `GlassGuide.UI` | `UI/` | uGUI, UIElements, TextMeshPro, `UnityUIToolkitExtensions` |
 | `GlassGuide.Runtime` | `Runtime/` | `GlassGuide.UI`, Input System, XREAL и др. |
 | `GlassGuide.Editor` | `Editor/` | `GlassGuide.Runtime`, само платформа Editor |
 | `GlassGuide.Tests.EditMode` | `Tests/EditMode/` | Runtime, само Editor |

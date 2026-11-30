@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityUIToolkit.Extensions;
 using UnityEngine.UIElements;
 
 namespace GlassGuide.UI
@@ -32,6 +33,9 @@ namespace GlassGuide.UI
         private Button _detailsButton;
         private VisualElement _detailsPanel;
         private VisualElement _stepContainer;
+        private StepProgressBar _startupProgress;
+        private int _lastProgressDone = -1;
+        private int _lastProgressTotal = -1;
         private readonly Label[] _stepIcons = new Label[StepCount];
         private readonly Label[] _stepLabels = new Label[StepCount];
         private readonly Label[] _stepDetails = new Label[StepCount];
@@ -41,6 +45,7 @@ namespace GlassGuide.UI
         private Label _pickerError;
         private VisualElement _pickerEmpty;
         private VisualElement _emptyActions;
+        private NotificationBadge _landmarkBadge;
         private ScrollView _landmarkList;
         private VisualElement _landmarkContainer;
         private readonly List<VisualElement> _landmarkRows = new List<VisualElement>();
@@ -158,11 +163,17 @@ namespace GlassGuide.UI
                 _detailsButton.clicked += ToggleDetails;
             }
             _detailsPanel = _root.Q<VisualElement>("DetailsPanel");
+            _startupProgress = _root.Q<StepProgressBar>("StartupProgress");
+            if (_startupProgress != null)
+            {
+                _startupProgress.SetGradientColors("#1A2430", "#4FE0CC");
+            }
 
             _pickerCity = _root.Q<Label>("PickerCity");
             _pickerError = _root.Q<Label>("PickerError");
             _pickerEmpty = _root.Q<VisualElement>("PickerEmpty");
             _emptyActions = _root.Q<VisualElement>("EmptyActions");
+            _landmarkBadge = _root.Q<NotificationBadge>("LandmarkCount");
             _landmarkList = _root.Q<ScrollView>("LandmarkList");
             _landmarkContainer = _landmarkList != null ? _landmarkList.contentContainer : null;
 
@@ -187,6 +198,7 @@ namespace GlassGuide.UI
                 sheetCollapsed.RegisterCallback<PointerDownEvent>(OnSheetPointerDown);
                 sheetCollapsed.RegisterCallback<PointerUpEvent>(OnSheetPointerUp);
             }
+            SetSheetExpanded(false);
 
             _diagHeader = _root.Q<Label>("DiagHeader");
             _diagReport = _root.Q<Label>("DiagReport");
@@ -347,6 +359,8 @@ namespace GlassGuide.UI
             if (_detailsButton != null)
             {
                 _detailsButton.text = _detailsOpen ? "Hide details" : "Details";
+                _detailsButton.EnableInClassList("icon-chevron-down", !_detailsOpen);
+                _detailsButton.EnableInClassList("icon-chevron-up", _detailsOpen);
             }
         }
 
@@ -367,6 +381,8 @@ namespace GlassGuide.UI
             if (_sheetButton != null)
             {
                 _sheetButton.text = expanded ? "Collapse" : "Expand";
+                _sheetButton.EnableInClassList("icon-chevron-up", !expanded);
+                _sheetButton.EnableInClassList("icon-chevron-down", expanded);
             }
         }
 
@@ -434,7 +450,11 @@ namespace GlassGuide.UI
             Set(_connectQuality, chip);
             if (_connectQuality != null)
             {
-                _connectQuality.style.display = string.IsNullOrEmpty(chip) ? DisplayStyle.None : DisplayStyle.Flex;
+                bool visible = !string.IsNullOrEmpty(chip);
+                bool warning = visible && chip.StartsWith("Approximate", StringComparison.Ordinal);
+                _connectQuality.EnableInClassList("icon-warning", warning);
+                _connectQuality.EnableInClassList("icon-check", visible && !warning);
+                _connectQuality.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             }
             Set(_failure, failed ? state.Failure : string.Empty);
             _connectFailure?.EnableInClassList("active", failed);
@@ -446,7 +466,9 @@ namespace GlassGuide.UI
             RenderSteps(state.Steps);
 
             Set(_pickerCity, string.IsNullOrEmpty(state.City) ? "Locating..." : state.City);
-            bool empty = state.Landmarks == null || state.Landmarks.Length == 0;
+            int landmarkCount = state.Landmarks != null ? state.Landmarks.Length : 0;
+            bool empty = landmarkCount == 0;
+            _landmarkBadge?.SetCount(empty ? 0 : landmarkCount);
             Set(_pickerError, empty ? EmptyMessage(state) : string.Empty);
             _pickerEmpty?.EnableInClassList("active", empty);
             _emptyActions?.EnableInClassList("active", empty);
@@ -497,6 +519,7 @@ namespace GlassGuide.UI
             }
 
             SetButtonText("NavMute", state.MuteAudio ? "Unmute" : "Mute");
+            SetButtonIcon("NavMute", state.MuteAudio, "icon-muted", "icon-sound");
             SetButtonSelected("ModeAuto", state.ModeIndex == 0);
             SetButtonSelected("ModePhone", state.ModeIndex == 1);
             SetButtonSelected("ModeGlasses", state.ModeIndex == 2);
@@ -565,6 +588,7 @@ namespace GlassGuide.UI
             {
                 return;
             }
+            int done = 0;
             for (int i = 0; i < StepCount; i++)
             {
                 if (_stepRows[i] == null)
@@ -579,27 +603,27 @@ namespace GlassGuide.UI
                 }
 
                 UiStep step = steps[i];
+                if (step.State == UiStepState.Done)
+                {
+                    done++;
+                }
                 _stepLabels[i].text = step.Label;
                 _stepDetails[i].text = string.IsNullOrEmpty(step.Detail)
                     ? Mathf.RoundToInt(step.ElapsedSeconds) + "s"
                     : step.Detail + " " + Mathf.RoundToInt(step.ElapsedSeconds) + "s";
-                _stepIcons[i].text = StepIcon(step.State);
+                _stepIcons[i].text = string.Empty;
                 _stepRows[i].EnableInClassList("done", step.State == UiStepState.Done);
                 _stepRows[i].EnableInClassList("active-step", step.State == UiStepState.Active);
                 _stepRows[i].EnableInClassList("failed", step.State == UiStepState.Failed);
                 _stepRows[i].EnableInClassList("skipped", step.State == UiStepState.Skipped);
             }
-        }
 
-        private static string StepIcon(UiStepState state)
-        {
-            switch (state)
+            int total = Mathf.Max(1, steps.Length);
+            if (_startupProgress != null && (done != _lastProgressDone || total != _lastProgressTotal))
             {
-                case UiStepState.Done: return "v";
-                case UiStepState.Active: return "o";
-                case UiStepState.Failed: return "!";
-                case UiStepState.Skipped: return "-";
-                default: return "o";
+                _startupProgress.SetProgress(done, total);
+                _lastProgressDone = done;
+                _lastProgressTotal = total;
             }
         }
 
@@ -635,6 +659,10 @@ namespace GlassGuide.UI
                     row.AddToClassList("landmark");
                     row.pickingMode = PickingMode.Position;
 
+                    VisualElement icon = new VisualElement();
+                    icon.AddToClassList("landmark-icon");
+                    icon.pickingMode = PickingMode.Ignore;
+
                     VisualElement info = new VisualElement();
                     info.AddToClassList("landmark-info");
                     Label title = new Label();
@@ -646,6 +674,7 @@ namespace GlassGuide.UI
 
                     Label distance = new Label();
                     distance.AddToClassList("landmark-distance");
+                    row.Add(icon);
                     row.Add(info);
                     row.Add(distance);
 
@@ -812,6 +841,15 @@ namespace GlassGuide.UI
             if (_buttons.TryGetValue(name, out Button button))
             {
                 button.EnableInClassList("selected", selected);
+            }
+        }
+
+        private void SetButtonIcon(string name, bool selected, string selectedClass, string unselectedClass)
+        {
+            if (_buttons.TryGetValue(name, out Button button))
+            {
+                button.EnableInClassList(selectedClass, selected);
+                button.EnableInClassList(unselectedClass, !selected);
             }
         }
 

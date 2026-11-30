@@ -164,6 +164,15 @@
         "com.unity.modules.physics": "1.0.0"
       }
     },
+    "com.unity.uitoolkitextensions": {
+      "version": "https://github.com/Unity-UI-Extensions/com.unity.uitoolkitextensions.git#v1.0.0",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.modules.uielements": "1.0.0"
+      },
+      "hash": "f22f88800f51a0f710df8fef73eb6ae006b1d93c"
+    },
     "com.unity.xr.arfoundation": {
       "version": "6.6.2",
       "depth": 0,
