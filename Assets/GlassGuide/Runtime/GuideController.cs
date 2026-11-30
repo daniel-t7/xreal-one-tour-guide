@@ -35,6 +35,7 @@ namespace GlassGuide
         private readonly HashSet<string> _visited = new HashSet<string>();
         private float _nextArrivalTime;
         private float _arrivedAtTime;
+        private float _startingDistance = -1f;
 
         public void Initialize(
             GpsService gps,
@@ -72,6 +73,7 @@ namespace GlassGuide
             Route = route;
             CurrentIndex = 0;
             DistanceToCurrent = 0f;
+            _startingDistance = -1f;
             State = GuideState.Idle;
             _visited.Clear();
 
@@ -97,6 +99,7 @@ namespace GlassGuide
             _visited.Clear();
             CurrentIndex = 0;
             DistanceToCurrent = 0f;
+            _startingDistance = -1f;
             _nextArrivalTime = 0f;
             _arrivedAtTime = 0f;
             State = GuideState.Navigating;
@@ -113,20 +116,21 @@ namespace GlassGuide
         {
             if (State == GuideState.AtLandmark)
             {
-                if (_infoPanel != null)
-                {
-                    _infoPanel.Hide();
-                }
-
-                CurrentIndex++;
-                if (CurrentIndex >= Route.Count)
+                if (Route != null && CurrentIndex + 1 >= Route.Count)
                 {
                     State = GuideState.Completed;
                     Debug.Log("[GlassGuide] Tour completed.");
                     return;
                 }
 
+                if (_infoPanel != null)
+                {
+                    _infoPanel.Hide();
+                }
+
+                CurrentIndex++;
                 State = GuideState.Navigating;
+                _startingDistance = -1f;
                 _nextArrivalTime = Time.unscaledTime + Mathf.Max(0f, _settings.arrivalCooldownSeconds);
                 return;
             }
@@ -175,6 +179,11 @@ namespace GlassGuide
                 waypoint.latitude,
                 waypoint.longitude);
 
+            if (_startingDistance < 0f)
+            {
+                _startingDistance = Mathf.Max(DistanceToCurrent, waypoint.radiusMeters);
+            }
+
             // Audio/geofence events require a precise fix only.
             if (!_gps.GeofenceAllowed)
             {
@@ -185,6 +194,24 @@ namespace GlassGuide
             {
                 Arrive(waypoint);
             }
+        }
+
+        public float ProgressToCurrent => _startingDistance <= 0f
+            ? 0f
+            : Mathf.Clamp01(1f - DistanceToCurrent / _startingDistance);
+
+        public void ReplayCurrentNarration()
+        {
+            Waypoint waypoint = CurrentWaypoint;
+            if (waypoint == null || _tts == null)
+            {
+                return;
+            }
+
+            string narration = string.IsNullOrWhiteSpace(waypoint.audioScript)
+                ? waypoint.text
+                : waypoint.audioScript;
+            _tts.Enqueue(narration);
         }
 
         private void Arrive(Waypoint waypoint)

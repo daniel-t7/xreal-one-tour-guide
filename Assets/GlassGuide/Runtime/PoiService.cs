@@ -233,7 +233,7 @@ namespace GlassGuide
                     PoiResult result = new PoiResult
                     {
                         title = page.title,
-                        extract = Shorten(page.extract, 160),
+                        extract = Shorten(page.extract, 360),
                         latitude = page.lat,
                         longitude = page.lon,
                         distanceMeters = reportedDistance > 0d ? reportedDistance : computedDistance,
@@ -284,7 +284,20 @@ namespace GlassGuide
             }
 
             string value = text.Trim();
-            return value.Length <= maximum ? value : value.Substring(0, maximum).TrimEnd() + "…";
+            if (value.Length <= maximum)
+            {
+                return value;
+            }
+
+            int sentenceEnd = value.LastIndexOfAny(new[] { '.', '!', '?' }, maximum - 1);
+            if (sentenceEnd >= 0)
+            {
+                return value.Substring(0, sentenceEnd + 1).TrimEnd();
+            }
+
+            int wordEnd = value.LastIndexOf(' ', maximum - 1);
+            int end = wordEnd > 0 ? wordEnd : maximum;
+            return value.Substring(0, end).TrimEnd(' ', ',', ';', ':') + "…";
         }
 
         [Serializable]

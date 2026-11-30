@@ -42,6 +42,7 @@ namespace GlassGuide.UI
         CycleTextSize,
         ToggleMute,
         TestVoice,
+        ReplayNarration,
         CycleRadius,
         ToggleMotion,
         CycleArrowSize,
@@ -128,6 +129,11 @@ namespace GlassGuide.UI
         public float HeadingDegrees;
         public bool HasHeading;
         public bool HasDestination;
+        public bool AtDestination;
+        public float ProgressToDestination;
+        public bool AudioSpeaking;
+        public string NavigationInstruction = string.Empty;
+        public string FactSummary = string.Empty;
         public float[] MapPoints = Array.Empty<float>();
 
         public string ModeName = "Auto";

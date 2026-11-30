@@ -55,26 +55,34 @@
         <ui:VisualElement name="Navigation" class="screen">
           <ui:VisualElement class="screen-header nav-header">
             <ui:Button name="NavPlaces" text="Places" class="button icon-back" />
-            <ui:Label name="Destination" text="No destination yet" class="title icon-pin" />
+            <ui:Label name="Destination" text="No destination yet" class="title" />
             <ui:Button name="NavSettings" text="Settings" class="button icon-cog" />
           </ui:VisualElement>
           <ui:VisualElement class="screen-body nav-body">
-            <ui:VisualElement class="hero">
+            <ui:VisualElement class="guidance-card">
               <ui:VisualElement name="ArrowHost" class="arrow-host" />
-              <ui:Label name="Distance" text="Waiting" class="distance" />
+              <ui:VisualElement class="guidance-copy">
+                <ui:Label name="NavInstruction" text="Choose a place to begin" class="nav-instruction" />
+                <ui:Label name="Distance" text="—" class="distance" />
+                <ui:Label name="NavProgressText" text="Nearby places update with your location" class="nav-progress-text" />
+                <ui:VisualElement class="route-progress-track">
+                  <ui:VisualElement name="NavProgressFill" class="route-progress-fill" />
+                </ui:VisualElement>
+              </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement name="MapHost" class="map-host" />
+            <ui:VisualElement name="MapHost" class="map-host">
+              <ui:Label name="MapCaption" text="LIVE · DIRECT GUIDANCE" class="map-caption" />
+              <ui:Label text="N" class="map-north" />
+            </ui:VisualElement>
           </ui:VisualElement>
           <ui:VisualElement class="screen-footer nav-footer">
-            <ui:VisualElement name="FactSheet" class="sheet">
-              <ui:VisualElement name="SheetCollapsed" class="sheet-collapsed">
-                <ui:Button name="SheetToggle" text="Expand" class="button sheet-handle icon-chevron-down" />
-                <ui:Label name="Info" text="" class="fact icon-info" />
-              </ui:VisualElement>
-              <ui:VisualElement name="SheetExpanded" class="sheet-expanded">
-                <ui:Label name="FactFull" text="" class="body-text" />
+            <ui:VisualElement name="FactSheet" class="arrival-card">
+              <ui:Label name="ArrivalTitle" text="TOUR GUIDE" class="arrival-title" />
+              <ui:Label name="FactFull" text="Select a nearby place to start walking directions. A short Wikipedia introduction will play when you arrive." class="arrival-summary" />
+              <ui:VisualElement class="arrival-controls">
+                <ui:Label name="AudioStatus" text="Audio guide ready" class="audio-status" />
                 <ui:VisualElement class="sheet-actions">
-                  <ui:Button name="ReplayAudio" text="Replay audio" class="button icon-replay" />
+                  <ui:Button name="ReplayAudio" text="Replay guide" class="button primary icon-replay" />
                   <ui:Button name="NavMute" text="Mute" class="button icon-sound" />
                 </ui:VisualElement>
               </ui:VisualElement>
@@ -85,13 +93,13 @@
         <ui:VisualElement name="Settings" class="screen settings-screen">
           <ui:VisualElement class="settings-header">
             <ui:Label text="Settings" class="title settings-title" />
-            <ui:Button name="SettingsClose" text="Done" class="button primary settings-done icon-close" />
+            <ui:Button name="SettingsClose" text="Done" class="button primary settings-done" />
           </ui:VisualElement>
           <ui:ScrollView name="SettingsScroll" class="settings-form-scroll">
             <ui:VisualElement class="settings-form">
-              <ui:Label text="Display" class="settings-section-title icon-device" />
+              <ui:Label text="Display" class="settings-section-title" />
               <ui:VisualElement class="settings-card">
-                <ui:VisualElement class="settings-row">
+                <ui:VisualElement class="settings-row settings-choice-row">
                   <ui:Label text="Mode" class="settings-label" />
                   <ui:VisualElement class="settings-segmented">
                     <ui:Button name="ModeAuto" text="Auto" class="button segment" />
@@ -99,7 +107,7 @@
                     <ui:Button name="ModeGlasses" text="Glasses" class="button segment" />
                   </ui:VisualElement>
                 </ui:VisualElement>
-                <ui:VisualElement class="settings-row">
+                <ui:VisualElement class="settings-row settings-choice-row">
                   <ui:Label text="Text size" class="settings-label" />
                   <ui:VisualElement class="settings-segmented">
                     <ui:Button name="TextSizeS" text="S" class="button segment" />
@@ -107,7 +115,7 @@
                     <ui:Button name="TextSizeL" text="L" class="button segment" />
                   </ui:VisualElement>
                 </ui:VisualElement>
-                <ui:VisualElement class="settings-row">
+                <ui:VisualElement class="settings-row settings-choice-row">
                   <ui:Label text="Arrow scale" class="settings-label" />
                   <ui:VisualElement class="settings-segmented">
                     <ui:Button name="ArrowLow" text="0.8x" class="button segment" />
@@ -115,7 +123,7 @@
                     <ui:Button name="ArrowLarge" text="1.4x" class="button segment" />
                   </ui:VisualElement>
                 </ui:VisualElement>
-                <ui:VisualElement class="settings-row settings-row-last">
+                <ui:VisualElement class="settings-row settings-row-last settings-choice-row">
                   <ui:Label text="Units" class="settings-label" />
                   <ui:VisualElement class="settings-segmented">
                     <ui:Button name="UnitsKm" text="km" class="button segment" />
@@ -124,13 +132,13 @@
                 </ui:VisualElement>
               </ui:VisualElement>
 
-              <ui:Label text="Guide" class="settings-section-title icon-sound" />
+              <ui:Label text="Guide" class="settings-section-title" />
               <ui:VisualElement class="settings-card">
                 <ui:VisualElement class="settings-row">
                   <ui:Toggle name="VoiceGuideToggle" label="Voice guide" class="settings-toggle" />
                 </ui:VisualElement>
                 <ui:Button name="TestVoice" text="Test voice" class="button settings-action icon-sound" />
-                <ui:VisualElement class="settings-row">
+                <ui:VisualElement class="settings-row settings-choice-row">
                   <ui:Label text="Search radius" class="settings-label" />
                   <ui:VisualElement class="settings-segmented">
                     <ui:Button name="Radius1" text="1 km" class="button segment" />
@@ -139,7 +147,7 @@
                     <ui:Button name="Radius10" text="10 km" class="button segment" />
                   </ui:VisualElement>
                 </ui:VisualElement>
-                <ui:VisualElement class="settings-row settings-row-last">
+                <ui:VisualElement class="settings-row settings-row-last settings-choice-row">
                   <ui:Label text="Info detail" class="settings-label" />
                   <ui:VisualElement class="settings-segmented">
                     <ui:Button name="InfoFull" text="Full" class="button segment" />
@@ -148,7 +156,7 @@
                 </ui:VisualElement>
               </ui:VisualElement>
 
-              <ui:Label text="Location" class="settings-section-title icon-pin" />
+              <ui:Label text="Location" class="settings-section-title" />
               <ui:VisualElement class="settings-card">
                 <ui:Button name="Redetect" text="Re-detect location" class="button settings-action icon-pin" />
                 <ui:VisualElement class="settings-row settings-row-last">
@@ -157,7 +165,7 @@
                 </ui:VisualElement>
               </ui:VisualElement>
 
-              <ui:Label text="Advanced" class="settings-section-title icon-info" />
+              <ui:Label text="Advanced" class="settings-section-title" />
               <ui:VisualElement class="settings-card">
                 <ui:Button name="OpenDiagnostics" text="Open diagnostics" class="button settings-action settings-row-last icon-info" />
                 <ui:Label name="MockInfo" text="" class="settings-note" />

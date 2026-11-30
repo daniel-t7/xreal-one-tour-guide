@@ -126,7 +126,7 @@ Assets/GlassGuide/
 - **Цветове, размери, padding, шрифтове:** `UI/Resources/GlassGuideTokens.uss` и `GlassGuidePhone.uss`.
 - **Свързване с данни и събития:** `UI/PhoneUiView.cs`. Търси `Q<Label>("Име")` / `Q<Button>("Име")` по `name=` от UXML.
 - **Векторна графика (стрелка, миникарта, спинер):** `UI/NavGraphics.cs` (Painter2D, без външни картинки).
-- **Иконки:** `UI/Icons/Heroicons/*.svg` се ползват през USS (`background-image`). `Editor/HeroiconsImporter.cs` ги държи като UI Toolkit Vector Image; не редактирай `.meta` на ръка.
+- **Иконки:** `UI/Icons/Heroicons/*.svg` се ползват през USS (`background-image`). Иконите в бутоните са отделни flex елементи с фиксиран размер; `Editor/HeroiconsImporter.cs` импортира SVG като UI Toolkit Vector Image. Не редактирай `.meta` на ръка.
 - **UI Toolkit Extensions:** `StepProgressBar` и `NotificationBadge` са от `com.unity.uitoolkitextensions`; общият stylesheet е свързан в UXML, а `GlassGuide.UI.asmdef` референцира `UnityUIToolkitExtensions`.
 - Името на файла в `Resources/` е част от кода: `Resources.Load<VisualTreeAsset>("GlassGuidePhone")`. Не го преименувай без да смениш и C#.
 

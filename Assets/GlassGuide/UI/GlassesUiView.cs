@@ -18,6 +18,7 @@ namespace GlassGuide.UI
         private TextMeshProUGUI _city;
         private TextMeshProUGUI _destination;
         private TextMeshProUGUI _distance;
+        private TextMeshProUGUI _progress;
         private TextMeshProUGUI _info;
         private TextMeshProUGUI _toast;
         private TextMeshProUGUI _quality;
@@ -66,8 +67,10 @@ namespace GlassGuide.UI
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(64f, -96f), new Vector2(1100f, 60f));
             _distance = CreateText(_root, "Distance", 80f, new Color(0.31f, 0.88f, 0.8f), font,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(64f, -168f), new Vector2(1100f, 96f));
+            _progress = CreateText(_root, "Route Progress", 28f, new Color(0.66f, 0.72f, 0.78f), font,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(64f, -268f), new Vector2(1100f, 40f));
             _info = CreateText(_root, "Info", 32f, Color.white, font,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(64f, -280f), new Vector2(1100f, 48f));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(64f, -316f), new Vector2(1100f, 48f));
             _toast = CreateText(_root, "Toast", 32f, new Color(1f, 0.77f, 0.35f), font,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 96f), new Vector2(1500f, 48f),
                 TextAlignmentOptions.Center);
@@ -268,6 +271,7 @@ namespace GlassGuide.UI
             _city.gameObject.SetActive(!waiting);
             _destination.gameObject.SetActive(!waiting);
             _distance.gameObject.SetActive(!waiting);
+            _progress.gameObject.SetActive(!waiting && state.HasDestination);
             _info.gameObject.SetActive(!waiting);
             _quality.gameObject.SetActive(!waiting);
             _map.gameObject.SetActive(!waiting && state.HasDestination);
@@ -307,6 +311,9 @@ namespace GlassGuide.UI
 
             _destination.text = hasDestination ? destination : "No destination";
             _distance.text = hasDestination ? distance : "Waiting";
+            _progress.text = state.AtDestination
+                ? "ARRIVED · 100% OF THIS LEG"
+                : Mathf.RoundToInt(state.ProgressToDestination * 100f) + "% OF THIS LEG · DIRECT GUIDANCE";
             _info.text = state.InfoLine;
 
             if (_arrow != null)

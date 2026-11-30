@@ -219,6 +219,7 @@ namespace GlassGuide
             {
                 _tts.Call<int>("setSpeechRate", 0.95f);
                 _tts.Call<int>("setPitch", 1.0f);
+                SetNavigationAudioAttributes();
                 ApplyLanguage();
                 IsAvailable = true;
                 IsReady = true;
@@ -227,6 +228,24 @@ namespace GlassGuide
             {
                 _initFailed = true;
                 Debug.LogWarning("[GlassGuide] TTS configuration failed: " + exception.Message);
+            }
+        }
+
+        private void SetNavigationAudioAttributes()
+        {
+            using (AndroidJavaClass attributesClass = new AndroidJavaClass("android.media.AudioAttributes"))
+            using (AndroidJavaObject builder = new AndroidJavaObject("android.media.AudioAttributes$Builder"))
+            using (AndroidJavaObject usageBuilder = builder.Call<AndroidJavaObject>(
+                       "setUsage", attributesClass.GetStatic<int>("USAGE_ASSISTANCE_NAVIGATION_GUIDANCE")))
+            using (AndroidJavaObject speechBuilder = usageBuilder.Call<AndroidJavaObject>(
+                       "setContentType", attributesClass.GetStatic<int>("CONTENT_TYPE_SPEECH")))
+            using (AndroidJavaObject attributes = speechBuilder.Call<AndroidJavaObject>("build"))
+            {
+                int result = _tts.Call<int>("setAudioAttributes", attributes);
+                if (result != 0)
+                {
+                    Debug.LogWarning("[GlassGuide] TTS navigation audio attributes returned " + result);
+                }
             }
         }
 

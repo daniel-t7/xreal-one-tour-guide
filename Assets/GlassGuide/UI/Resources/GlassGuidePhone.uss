@@ -207,19 +207,6 @@
 .icon-muted { background-image: url("../Icons/Heroicons/speaker-x-mark.svg"); }
 .icon-warning { background-image: url("../Icons/Heroicons/exclamation-triangle.svg"); }
 
-.button.icon-back,
-.button.icon-check,
-.button.icon-chevron-down,
-.button.icon-chevron-up,
-.button.icon-cog,
-.button.icon-close,
-.button.icon-info,
-.button.icon-pin,
-.button.icon-replay,
-.button.icon-search,
-.button.icon-sound,
-.button.icon-muted,
-.button.icon-warning,
 .title.icon-pin,
 .fact.icon-info,
 .status-message.icon-info,
@@ -509,88 +496,154 @@
 
 .nav-body {
   width: 100%;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  min-height: 0;
 }
 
-.hero {
-  height: 100%;
+.guidance-card {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 116px;
+  padding: var(--s2);
+  margin-bottom: var(--s12);
+  background-color: var(--panel);
+  border-width: 1px;
+  border-color: rgba(244, 247, 250, 0.08);
+  border-radius: var(--radius);
+}
+
+.guidance-copy {
   flex-grow: 1;
   min-width: 0;
-  align-items: center;
-  justify-content: center;
+  margin-left: var(--s2);
 }
 
 .arrow-host {
-  width: 100%;
-  height: 60%;
-  max-height: 520px;
-  flex-shrink: 1;
+  width: 72px;
+  height: 72px;
+  min-width: 72px;
+  min-height: 72px;
+  flex-shrink: 0;
 }
 
 .distance {
   color: var(--accent);
-  font-size: var(--fs-hero);
+  font-size: 34px;
   -unity-font-style: bold;
-  -unity-text-align: middle-center;
-  margin-top: var(--s12);
-}
-
-.map-host {
-  width: 120px;
-  height: 120px;
-  align-self: flex-start;
-  margin-left: var(--s12);
-  margin-top: var(--s12);
-  flex-shrink: 0;
-  background-color: var(--panel);
-  border-radius: var(--radius-sm);
-}
-
-.sheet {
-  background-color: var(--panel);
-  border-radius: var(--radius);
-  padding-left: var(--s2);
-  padding-right: var(--s2);
-  padding-top: var(--s1);
-  padding-bottom: var(--s1);
-}
-
-.sheet-collapsed {
-  flex-direction: row;
-  align-items: center;
-  min-height: var(--touch);
-}
-
-.sheet-handle {
-  width: 112px;
-  height: var(--touch);
-  min-width: 112px;
-  min-height: var(--touch);
-  padding-right: var(--s1);
-}
-
-.fact {
-  color: var(--text);
-  font-size: var(--fs-body);
-  flex-grow: 1;
-  min-width: 0;
-  margin-left: var(--s12);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.sheet-expanded {
-  display: none;
-  flex-direction: column;
-  padding-top: var(--s1);
-  padding-bottom: var(--s1);
+.nav-instruction {
+  color: var(--text);
+  font-size: var(--fs-body);
+  -unity-font-style: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.sheet.open .sheet-expanded {
-  display: flex;
+.nav-progress-text {
+  color: var(--muted);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.route-progress-track {
+  width: 100%;
+  height: 6px;
+  margin-top: var(--s1);
+  overflow: hidden;
+  background-color: var(--panel-solid);
+  border-radius: 3px;
+}
+
+.route-progress-fill {
+  width: 0%;
+  height: 100%;
+  background-color: var(--accent);
+  border-radius: 3px;
+}
+
+.map-host {
+  width: 100%;
+  min-height: 180px;
+  flex-grow: 1;
+  flex-basis: 0;
+  flex-shrink: 1;
+  background-color: var(--panel);
+  border-width: 1px;
+  border-color: rgba(244, 247, 250, 0.08);
+  border-radius: var(--radius);
+}
+
+.map-caption,
+.map-north {
+  position: absolute;
+  color: var(--muted);
+  font-size: var(--fs-caption);
+  -unity-font-style: bold;
+}
+
+.map-caption {
+  left: var(--s2);
+  top: var(--s2);
+}
+
+.map-north {
+  right: var(--s2);
+  top: var(--s2);
+  color: var(--accent);
+}
+
+.nav-footer {
+  padding-top: var(--s1);
+}
+
+.arrival-card {
+  width: 100%;
+  flex-shrink: 0;
+  background-color: var(--panel);
+  border-radius: var(--radius);
+  border-width: 1px;
+  border-color: rgba(244, 247, 250, 0.08);
+  padding-left: var(--s2);
+  padding-right: var(--s2);
+  padding-top: var(--s12);
+  padding-bottom: var(--s12);
+}
+
+.arrival-title {
+  color: var(--accent);
+  font-size: var(--fs-caption);
+  -unity-font-style: bold;
+  margin-bottom: var(--s0);
+}
+
+.arrival-summary {
+  color: var(--text);
+  font-size: var(--fs-body);
+  min-height: 42px;
+  max-height: 86px;
+  white-space: normal;
+  overflow: hidden;
+}
+
+.arrival-controls {
+  flex-direction: column;
+  margin-top: var(--s1);
+}
+
+.audio-status {
+  color: var(--muted);
+  font-size: var(--fs-caption);
 }
 
 .sheet-actions {
@@ -602,7 +655,9 @@
 .sheet-actions .button {
   flex-grow: 1;
   min-width: 0;
-  margin-right: var(--s12);
+  min-height: 48px;
+  margin: 0;
+  margin-left: var(--s0);
 }
 
 .toast {
@@ -687,6 +742,7 @@
   width: 100%;
   max-width: 560px;
   align-self: center;
+  flex-shrink: 0;
   padding-bottom: var(--s4);
 }
 
@@ -696,11 +752,13 @@
   -unity-font-style: bold;
   margin-top: var(--s12);
   margin-bottom: var(--s0);
+  flex-shrink: 0;
   white-space: normal;
 }
 
 .settings-card {
   width: 100%;
+  flex-shrink: 0;
   background-color: var(--panel);
   border-width: 1px;
   border-color: rgba(244, 247, 250, 0.06);
@@ -711,6 +769,7 @@
 .settings-row {
   flex-direction: row;
   align-items: center;
+  flex-shrink: 0;
   min-height: 56px;
   padding-left: var(--s2);
   padding-right: var(--s2);
@@ -824,6 +883,7 @@
 
 .settings-action {
   width: 100%;
+  flex-shrink: 0;
   min-height: 56px;
   margin: 0;
   padding-left: var(--s2);
@@ -844,7 +904,7 @@
 }
 
 .settings-small-button {
-  min-width: 112px;
+  min-width: 136px;
   min-height: 48px;
   margin: 0;
   flex-shrink: 0;
@@ -858,4 +918,142 @@
   padding-right: var(--s2);
   padding-top: var(--s2);
   padding-bottom: var(--s2);
+}
+
+/* Keep controls legible on narrow phones and when the user enlarges text. */
+.button {
+  white-space: nowrap;
+}
+
+.settings-choice-row {
+  flex-direction: column;
+  align-items: stretch;
+  flex-shrink: 0;
+  padding-top: var(--s12);
+  padding-bottom: var(--s12);
+}
+
+.settings-choice-row .settings-label {
+  width: 100%;
+  flex-grow: 0;
+  margin-bottom: var(--s1);
+}
+
+.settings-choice-row .settings-segmented {
+  width: 100%;
+  max-width: none;
+  align-self: stretch;
+}
+
+.settings-choice-row .segment {
+  min-width: 0;
+  min-height: 48px;
+  white-space: nowrap;
+}
+
+.settings-row, .settings-card, .settings-segmented, .sheet-actions,
+.screen-header, .footer-actions, .landmark-info {
+  min-width: 0;
+}
+
+/* Buttons own separate flex slots for icons and labels. */
+.button.icon-back,
+.button.icon-check,
+.button.icon-chevron-down,
+.button.icon-chevron-up,
+.button.icon-cog,
+.button.icon-close,
+.button.icon-info,
+.button.icon-pin,
+.button.icon-replay,
+.button.icon-search,
+.button.icon-sound,
+.button.icon-muted,
+.button.icon-warning {
+  background-image: none;
+  padding-left: var(--s2);
+  flex-direction: row;
+}
+
+.button-content {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.button-icon {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  flex-shrink: 0;
+  margin-right: var(--s1);
+  background-repeat: no-repeat;
+  background-position: center center;
+  background-size: 20px 20px;
+  -unity-background-image-tint-color: var(--text);
+}
+
+.button-label {
+  flex-shrink: 1;
+  min-width: 0;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -unity-text-align: middle-center;
+}
+
+.button.primary .button-label,
+.button.selected .button-label {
+  color: var(--bg);
+}
+
+.button.primary .button-icon,
+.button.selected .button-icon {
+  -unity-background-image-tint-color: var(--bg);
+}
+
+.button-icon.icon-check {
+  -unity-background-image-tint-color: var(--accent);
+}
+
+.button-icon.icon-warning {
+  -unity-background-image-tint-color: var(--danger);
+}
+
+.link .button-label {
+  color: var(--accent);
+}
+
+.settings-action .button-content {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.settings-action .button-label {
+  flex-shrink: 1;
+  min-width: 0;
+  -unity-text-align: middle-left;
+}
+
+.settings-action.icon-sound,
+.settings-action.icon-pin,
+.settings-action.icon-info {
+  padding-left: var(--s2);
+}
+
+.link.icon-chevron-down,
+.link.icon-chevron-up {
+  background-image: none;
+  padding-left: var(--s1);
+}
+
+.title.icon-pin,
+.fact.icon-info,
+.status-message.icon-info,
+.toast.icon-info {
+  background-position: 12px center;
 }

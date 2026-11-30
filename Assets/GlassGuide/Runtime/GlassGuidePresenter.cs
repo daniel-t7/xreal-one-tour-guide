@@ -297,28 +297,73 @@ namespace GlassGuide
         private void BuildNavigationState()
         {
             Waypoint waypoint = _guide != null ? _guide.CurrentWaypoint : null;
-            bool navigating = waypoint != null && _guide.State == GuideState.Navigating;
+            GuideState guideState = _guide != null ? _guide.State : GuideState.Idle;
+            bool atDestination = waypoint != null &&
+                                 (guideState == GuideState.AtLandmark || guideState == GuideState.Completed);
+            bool navigating = waypoint != null && (guideState == GuideState.Navigating || atDestination);
             _state.HasDestination = navigating;
+            _state.AtDestination = atDestination;
             _state.Destination = navigating ? waypoint.name : string.Empty;
-            _state.Distance = navigating ? FormatDistance(_guide.DistanceToCurrent) : string.Empty;
-            _state.InfoLine = string.IsNullOrEmpty(_message) ? _gps.Status : _message;
+            _state.Distance = atDestination
+                ? "Arrived"
+                : navigating && _gps.HasFix ? FormatDistance(_guide.DistanceToCurrent) : "Waiting for GPS";
+            _state.ProgressToDestination = navigating ? _guide.ProgressToCurrent : 0f;
+            _state.AudioSpeaking = _tts != null && _tts.IsSpeaking;
+            _state.FactSummary = atDestination ? waypoint.text ?? string.Empty : string.Empty;
             _state.HasHeading = _gps.HasHeading;
 
-            if (navigating && _gps.HasFix)
+            if (!navigating)
+            {
+                _state.BearingDegrees = 0f;
+                _state.NavigationInstruction = "Choose a place to begin";
+                _state.InfoLine = "Choose a nearby place to start your walking tour.";
+                _mapPoint[0] = 0f;
+                _mapPoint[1] = 0f;
+            }
+            else if (atDestination)
+            {
+                _state.NavigationInstruction = "You’ve arrived";
+                _state.InfoLine = _state.AudioSpeaking ? "Your audio guide is speaking." : "Your audio guide is ready to replay.";
+            }
+            else if (!_gps.HasFix)
+            {
+                _state.BearingDegrees = 0f;
+                _state.NavigationInstruction = "Waiting for your location";
+                _state.InfoLine = "Waiting for GPS before continuing directions.";
+            }
+            else
             {
                 _state.BearingDegrees = (float)GeoMath.InitialBearing(
                     _gps.Latitude, _gps.Longitude, waypoint.latitude, waypoint.longitude);
+                _state.NavigationInstruction = NavigationInstruction(_state.BearingDegrees, _state.HasHeading);
+                _state.InfoLine = _state.NavigationInstruction;
                 GeoMath.EastNorth offset = GeoMath.OffsetMeters(
                     _gps.Latitude, _gps.Longitude, waypoint.latitude, waypoint.longitude);
                 float scale = 1f / Mathf.Max(20f, _settings.mapRadiusMeters);
                 _mapPoint[0] = Mathf.Clamp((float)offset.East * scale, -1f, 1f);
                 _mapPoint[1] = Mathf.Clamp((float)offset.North * scale, -1f, 1f);
-                _state.MapPoints = _mapPoint;
             }
-            else
+
+            _state.MapPoints = _mapPoint;
+        }
+
+        private string NavigationInstruction(float bearingDegrees, bool hasHeading)
+        {
+            if (!hasHeading)
             {
-                _state.BearingDegrees = 0f;
+                return "Face the destination direction";
             }
+
+            float relative = Mathf.DeltaAngle(_gps.TrueHeading, bearingDegrees);
+            if (Mathf.Abs(relative) < 18f)
+            {
+                return "Continue straight";
+            }
+            if (relative > 0f)
+            {
+                return relative > 55f ? "Turn right" : "Bear right";
+            }
+            return relative < -55f ? "Turn left" : "Bear left";
         }
 
         private string FormatDistance(PoiResult poi, double meters)
@@ -538,6 +583,9 @@ namespace GlassGuide
                     break;
                 case UiAction.TestVoice:
                     _tts.TestVoice();
+                    break;
+                case UiAction.ReplayNarration:
+                    _guide?.ReplayCurrentNarration();
                     break;
                 case UiAction.CycleRadius:
                     _settings.searchRadiusKm = _settings.searchRadiusKm <= 1f

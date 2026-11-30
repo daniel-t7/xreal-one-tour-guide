@@ -14,6 +14,12 @@ namespace GlassGuide.UI
         private const float ReferenceHeight = 844f;
         private const float SafeMarginX = 20f;
         private const float SafeMarginY = 16f;
+        private static readonly string[] IconClasses =
+        {
+            "icon-back", "icon-check", "icon-chevron-down", "icon-chevron-up", "icon-cog",
+            "icon-close", "icon-device", "icon-info", "icon-pin", "icon-replay", "icon-search",
+            "icon-sound", "icon-muted", "icon-warning"
+        };
 
         public event Action<UiCommand> CommandRaised;
 
@@ -57,17 +63,20 @@ namespace GlassGuide.UI
 
         private Label _destination;
         private Label _distance;
-        private Label _factLine;
+        private Label _navInstruction;
+        private Label _navProgressText;
+        private VisualElement _navProgressFill;
+        private Label _arrivalTitle;
+        private Label _audioStatus;
+        private Label _mapCaption;
         private Label _factFull;
-        private VisualElement _sheet;
-        private Button _sheetButton;
-        private bool _sheetExpanded;
-        private float _sheetPointerStartY;
-        private bool _sheetPointerTracking;
+        private Button _replayAudio;
 
         private NavGraphics.ArrowElement _arrow;
         private NavGraphics.MapElement _map;
         private NavGraphics.SpinnerElement _spinner;
+        private VisualElement _arrowHost;
+        private VisualElement _mapHost;
 
         private Label _diagHeader;
         private Label _diagReport;
@@ -78,6 +87,8 @@ namespace GlassGuide.UI
 
         private readonly Dictionary<UiScreen, VisualElement> _screens = new Dictionary<UiScreen, VisualElement>();
         private readonly Dictionary<string, Button> _buttons = new Dictionary<string, Button>();
+        private readonly Dictionary<Button, Label> _buttonLabels = new Dictionary<Button, Label>();
+        private readonly Dictionary<Button, VisualElement> _buttonIcons = new Dictionary<Button, VisualElement>();
         private readonly List<TextElement> _textElements = new List<TextElement>();
         private readonly List<float> _baseFontSizes = new List<float>();
 
@@ -179,26 +190,14 @@ namespace GlassGuide.UI
 
             _destination = _root.Q<Label>("Destination");
             _distance = _root.Q<Label>("Distance");
-            _factLine = _root.Q<Label>("Info");
-            if (_factLine != null)
-            {
-                _factLine.pickingMode = PickingMode.Position;
-                _factLine.AddManipulator(new Clickable(ToggleSheet));
-            }
+            _navInstruction = _root.Q<Label>("NavInstruction");
+            _navProgressText = _root.Q<Label>("NavProgressText");
+            _navProgressFill = _root.Q<VisualElement>("NavProgressFill");
+            _arrivalTitle = _root.Q<Label>("ArrivalTitle");
+            _audioStatus = _root.Q<Label>("AudioStatus");
+            _mapCaption = _root.Q<Label>("MapCaption");
             _factFull = _root.Q<Label>("FactFull");
-            _sheet = _root.Q<VisualElement>("FactSheet");
-            _sheetButton = _root.Q<Button>("SheetToggle");
-            if (_sheetButton != null)
-            {
-                _sheetButton.clicked += ToggleSheet;
-            }
-            VisualElement sheetCollapsed = _root.Q<VisualElement>("SheetCollapsed");
-            if (sheetCollapsed != null)
-            {
-                sheetCollapsed.RegisterCallback<PointerDownEvent>(OnSheetPointerDown);
-                sheetCollapsed.RegisterCallback<PointerUpEvent>(OnSheetPointerUp);
-            }
-            SetSheetExpanded(false);
+            _replayAudio = _root.Q<Button>("ReplayAudio");
 
             _diagHeader = _root.Q<Label>("DiagHeader");
             _diagReport = _root.Q<Label>("DiagReport");
@@ -237,7 +236,7 @@ namespace GlassGuide.UI
             Bind("PickerSettings", UiAction.OpenSettings);
             Bind("NavPlaces", UiAction.OpenPlaces);
             Bind("NavSettings", UiAction.OpenSettings);
-            Bind("ReplayAudio", UiAction.TestVoice);
+            Bind("ReplayAudio", UiAction.ReplayNarration);
             Bind("NavMute", UiAction.ToggleMute);
             Bind("ModeAuto", UiAction.SetMode, 0);
             Bind("ModePhone", UiAction.SetMode, 1);
@@ -264,6 +263,7 @@ namespace GlassGuide.UI
             Bind("DiagCopy", UiAction.CopyReport);
             Bind("DiagClose", UiAction.CloseOverlay);
 
+            PrepareIconButtons();
             BuildSteps();
             AttachGraphics();
             TrackStaticText();
@@ -276,15 +276,15 @@ namespace GlassGuide.UI
             {
                 _spinner = NavGraphics.AttachSpinner(_spinnerHost);
             }
-            VisualElement arrowHost = _root.Q<VisualElement>("ArrowHost");
-            if (arrowHost != null)
+            _arrowHost = _root.Q<VisualElement>("ArrowHost");
+            if (_arrowHost != null)
             {
-                _arrow = NavGraphics.AttachArrow(arrowHost);
+                _arrow = NavGraphics.AttachArrow(_arrowHost);
             }
-            VisualElement mapHost = _root.Q<VisualElement>("MapHost");
-            if (mapHost != null)
+            _mapHost = _root.Q<VisualElement>("MapHost");
+            if (_mapHost != null)
             {
-                _map = NavGraphics.AttachMap(mapHost);
+                _map = NavGraphics.AttachMap(_mapHost);
             }
         }
 
@@ -308,6 +308,74 @@ namespace GlassGuide.UI
 
             _buttons[name] = button;
             button.clicked += () => CommandRaised?.Invoke(new UiCommand(action, index, value));
+        }
+
+        private void PrepareIconButtons()
+        {
+            foreach (Button button in _root.Query<Button>().ToList())
+            {
+                string iconClass = FindIconClass(button);
+                if (string.IsNullOrEmpty(iconClass))
+                {
+                    continue;
+                }
+
+                string labelText = button.text;
+                button.text = string.Empty;
+                VisualElement content = new VisualElement();
+                content.AddToClassList("button-content");
+                VisualElement icon = new VisualElement();
+                icon.AddToClassList("button-icon");
+                Label label = new Label(labelText);
+                label.AddToClassList("button-label");
+                content.Add(icon);
+                content.Add(label);
+                button.Add(content);
+
+                _buttonLabels[button] = label;
+                _buttonIcons[button] = icon;
+                RefreshButtonIcon(button);
+            }
+        }
+
+        private static string FindIconClass(VisualElement element)
+        {
+            for (int i = 0; i < IconClasses.Length; i++)
+            {
+                if (element.ClassListContains(IconClasses[i]))
+                {
+                    return IconClasses[i];
+                }
+            }
+            return string.Empty;
+        }
+
+        private void RefreshButtonIcon(Button button)
+        {
+            if (!_buttonIcons.TryGetValue(button, out VisualElement icon))
+            {
+                return;
+            }
+
+            string iconClass = FindIconClass(button);
+            if (FindIconClass(icon) == iconClass)
+            {
+                return;
+            }
+
+            foreach (string candidate in IconClasses)
+            {
+                icon.RemoveFromClassList(candidate);
+            }
+            if (!string.IsNullOrEmpty(iconClass))
+            {
+                icon.AddToClassList(iconClass);
+                icon.style.display = DisplayStyle.Flex;
+            }
+            else
+            {
+                icon.style.display = DisplayStyle.None;
+            }
         }
 
         private void BuildSteps()
@@ -358,62 +426,16 @@ namespace GlassGuide.UI
             _detailsPanel?.EnableInClassList("open", _detailsOpen);
             if (_detailsButton != null)
             {
-                _detailsButton.text = _detailsOpen ? "Hide details" : "Details";
+                SetButtonLabel(_detailsButton, _detailsOpen ? "Hide details" : "Details");
                 _detailsButton.EnableInClassList("icon-chevron-down", !_detailsOpen);
                 _detailsButton.EnableInClassList("icon-chevron-up", _detailsOpen);
+                RefreshButtonIcon(_detailsButton);
             }
         }
 
         private void OnVoiceGuideChanged(ChangeEvent<bool> evt)
         {
             CommandRaised?.Invoke(new UiCommand(UiAction.ToggleMute));
-        }
-
-        private void ToggleSheet()
-        {
-            SetSheetExpanded(!_sheetExpanded);
-        }
-
-        private void SetSheetExpanded(bool expanded)
-        {
-            _sheetExpanded = expanded;
-            _sheet?.EnableInClassList("open", expanded);
-            if (_sheetButton != null)
-            {
-                _sheetButton.text = expanded ? "Collapse" : "Expand";
-                _sheetButton.EnableInClassList("icon-chevron-up", !expanded);
-                _sheetButton.EnableInClassList("icon-chevron-down", expanded);
-            }
-        }
-
-        private void OnSheetPointerDown(PointerDownEvent evt)
-        {
-            if (evt.target is Button)
-            {
-                return;
-            }
-            _sheetPointerTracking = true;
-            _sheetPointerStartY = evt.position.y;
-        }
-
-        private void OnSheetPointerUp(PointerUpEvent evt)
-        {
-            if (!_sheetPointerTracking || evt.target is Button)
-            {
-                _sheetPointerTracking = false;
-                return;
-            }
-            _sheetPointerTracking = false;
-
-            float delta = _sheetPointerStartY - evt.position.y;
-            if (delta > 40f)
-            {
-                SetSheetExpanded(true);
-            }
-            else if (delta < -40f)
-            {
-                SetSheetExpanded(false);
-            }
         }
 
         public void ShowToast(string message)
@@ -478,10 +500,33 @@ namespace GlassGuide.UI
             }
             RenderLandmarks(state.Landmarks);
 
-            Set(_destination, state.HasDestination ? state.Destination : "No destination");
-            Set(_distance, state.HasDestination ? state.Distance : "Waiting");
-            Set(_factLine, state.InfoLine);
-            Set(_factFull, state.InfoLine);
+            Set(_destination, state.HasDestination ? state.Destination : "Walking tour");
+            Set(_mapCaption, state.HasFix ? "LIVE · DIRECT GUIDANCE" : "WAITING FOR GPS");
+            Set(_navInstruction, state.NavigationInstruction);
+            Set(_distance, state.HasDestination ? state.Distance : "—");
+            Set(_navProgressText, !state.HasDestination
+                ? "Select a nearby place to start directions"
+                : state.AtDestination
+                    ? "Destination reached · 100% complete"
+                    : Mathf.RoundToInt(state.ProgressToDestination * 100f) + "% of this leg complete");
+            if (_navProgressFill != null)
+            {
+                float progress = state.AtDestination ? 1f : state.ProgressToDestination;
+                _navProgressFill.style.width = Length.Percent(progress * 100f);
+            }
+            Set(_arrivalTitle, state.AtDestination ? "YOU'VE ARRIVED" : state.HasDestination ? "NEXT STOP" : "TOUR GUIDE");
+            Set(_factFull, state.AtDestination && !string.IsNullOrWhiteSpace(state.FactSummary)
+                ? state.FactSummary
+                : state.AtDestination
+                    ? "No short description is available for this landmark."
+                    : "A short English Wikipedia introduction will play when you reach the landmark.");
+            Set(_audioStatus, state.AtDestination
+                ? state.MuteAudio ? "Audio is muted" : state.AudioSpeaking ? "Your guide is speaking" : "Audio guide ready to replay"
+                : state.MuteAudio ? "Audio is muted" : "Audio guide starts automatically on arrival");
+            if (_replayAudio != null)
+            {
+                _replayAudio.style.display = state.AtDestination ? DisplayStyle.Flex : DisplayStyle.None;
+            }
 
             Set(_diagHeader, state.Fingerprint + " · " + state.ModeName + " · " + state.Provider);
             Set(_diagReport, state.LogReport);
@@ -509,9 +554,20 @@ namespace GlassGuide.UI
                 _arrow.SetScale(state.ArrowSize);
                 _arrow.SetReduceMotion(state.ReduceMotion);
             }
+            if (_arrowHost != null)
+            {
+                _arrowHost.style.display = state.HasDestination ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+            if (_mapHost != null)
+            {
+                _mapHost.EnableInClassList("has-route", state.HasDestination);
+                _mapHost.EnableInClassList("at-destination", state.AtDestination);
+            }
             if (_map != null)
             {
-                _map.SetData(state.MapPoints, state.HeadingDegrees, state.HasFix, state.HasDestination);
+                _map.SetData(state.MapPoints, state.HeadingDegrees, state.HasFix,
+                    state.HasFix && state.HasDestination,
+                    state.AtDestination);
             }
             if (_spinner != null)
             {
@@ -751,7 +807,8 @@ namespace GlassGuide.UI
 
             float scaleX = Mathf.Max(1f, Screen.width) / ReferenceWidth;
             float scaleY = Mathf.Max(1f, Screen.height) / ReferenceHeight;
-            float scale = Mathf.Lerp(scaleX, scaleY, 0.5f);
+            // Match PanelSettings' logarithmic width/height blend at match = 0.5.
+            float scale = Mathf.Sqrt(scaleX * scaleY);
             _safeArea.style.paddingLeft = SafeMarginX + safe.x / scale;
             _safeArea.style.paddingTop = SafeMarginY + (Screen.height - safe.y - safe.height) / scale;
             _safeArea.style.paddingRight = SafeMarginX + (Screen.width - safe.x - safe.width) / scale;
@@ -830,7 +887,24 @@ namespace GlassGuide.UI
 
         private void SetButtonText(string name, string value)
         {
-            if (_buttons.TryGetValue(name, out Button button) && button.text != value)
+            if (_buttons.TryGetValue(name, out Button button))
+            {
+                SetButtonLabel(button, value);
+            }
+        }
+
+        private void SetButtonLabel(Button button, string value)
+        {
+            if (_buttonLabels.TryGetValue(button, out Label label))
+            {
+                if (label.text != value)
+                {
+                    label.text = value;
+                }
+                return;
+            }
+
+            if (button.text != value)
             {
                 button.text = value;
             }
@@ -850,6 +924,7 @@ namespace GlassGuide.UI
             {
                 button.EnableInClassList(selectedClass, selected);
                 button.EnableInClassList(unselectedClass, !selected);
+                RefreshButtonIcon(button);
             }
         }
 

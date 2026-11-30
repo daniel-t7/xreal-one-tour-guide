@@ -21,7 +21,7 @@ namespace GlassGuide.UI
         {
             MapElement map = new MapElement();
             map.StretchToParentSize();
-            host.Add(map);
+            host.Insert(0, map);
             return map;
         }
 
@@ -115,6 +115,7 @@ namespace GlassGuide.UI
             private float _heading;
             private bool _hasFix;
             private bool _hasTarget;
+            private bool _atDestination;
 
             public MapElement()
             {
@@ -122,12 +123,13 @@ namespace GlassGuide.UI
                 generateVisualContent += Draw;
             }
 
-            public void SetData(float[] points, float heading, bool hasFix, bool hasTarget)
+            public void SetData(float[] points, float heading, bool hasFix, bool hasTarget, bool atDestination)
             {
                 _points = points ?? System.Array.Empty<float>();
                 _heading = heading;
                 _hasFix = hasFix;
                 _hasTarget = hasTarget;
+                _atDestination = atDestination;
                 MarkDirtyRepaint();
             }
 
@@ -135,16 +137,38 @@ namespace GlassGuide.UI
             {
                 Rect rect = contentRect;
                 Vector2 center = new Vector2(rect.width * 0.5f, rect.height * 0.5f);
-                float radius = Mathf.Min(rect.width, rect.height) * 0.32f;
+                float radius = Mathf.Min(rect.width, rect.height) * 0.43f;
                 if (radius <= 0f)
                 {
                     return;
                 }
 
                 Painter2D painter = context.painter2D;
+                painter.lineWidth = 1f;
+                painter.strokeColor = new Color(Muted.r, Muted.g, Muted.b, 0.24f);
+                for (int ring = 1; ring <= 3; ring++)
+                {
+                    float ringRadius = radius * ring / 3f;
+                    painter.BeginPath();
+                    for (int i = 0; i <= 32; i++)
+                    {
+                        float angle = i * Mathf.PI * 2f / 32f;
+                        Vector2 point = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * ringRadius;
+                        if (i == 0)
+                        {
+                            painter.MoveTo(point);
+                        }
+                        else
+                        {
+                            painter.LineTo(point);
+                        }
+                    }
+                    painter.Stroke();
+                }
+
                 painter.lineCap = LineCap.Round;
-                painter.lineWidth = 2f;
-                painter.strokeColor = Muted;
+                painter.lineWidth = 1f;
+                painter.strokeColor = new Color(Muted.r, Muted.g, Muted.b, 0.32f);
                 painter.BeginPath();
                 painter.MoveTo(new Vector2(center.x - radius, center.y));
                 painter.LineTo(new Vector2(center.x + radius, center.y));
@@ -159,21 +183,74 @@ namespace GlassGuide.UI
                     float y = _points[1];
                     float rx = x * Mathf.Cos(radians) - y * Mathf.Sin(radians);
                     float ry = x * Mathf.Sin(radians) + y * Mathf.Cos(radians);
-                    Vector2 target = center + new Vector2(rx, ry) * radius;
+                    Vector2 user = _atDestination ? center + new Vector2(0f, radius * 0.12f) : center;
+                    Vector2 target = _atDestination
+                        ? center - new Vector2(0f, radius * 0.16f)
+                        : center + new Vector2(rx, -ry) * radius;
+                    Vector2 delta = target - user;
+                    float maxDistance = Mathf.Max(1f, radius - 14f);
+                    if (delta.magnitude > maxDistance)
+                    {
+                        target = user + delta.normalized * maxDistance;
+                    }
+
+                    painter.lineWidth = 7f;
+                    painter.strokeColor = new Color(Accent.r, Accent.g, Accent.b, 0.2f);
+                    painter.BeginPath();
+                    painter.MoveTo(user);
+                    painter.LineTo(target);
+                    painter.Stroke();
+                    painter.lineWidth = 3f;
+                    painter.strokeColor = Accent;
+                    painter.BeginPath();
+                    painter.MoveTo(user);
+                    painter.LineTo(target);
+                    painter.Stroke();
+
+                    painter.fillColor = new Color(Accent.r, Accent.g, Accent.b, 0.24f);
+                    painter.BeginPath();
+                    for (int i = 0; i <= 24; i++)
+                    {
+                        float angle = i * Mathf.PI * 2f / 24f;
+                        Vector2 point = target + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 11f;
+                        if (i == 0)
+                        {
+                            painter.MoveTo(point);
+                        }
+                        else
+                        {
+                            painter.LineTo(point);
+                        }
+                    }
+                    painter.ClosePath();
+                    painter.Fill();
+
                     painter.fillColor = Accent;
                     painter.BeginPath();
-                    painter.MoveTo(target + new Vector2(6f, 0f));
-                    painter.LineTo(target + new Vector2(-6f, 6f));
-                    painter.LineTo(target + new Vector2(-6f, -6f));
+                    for (int i = 0; i <= 24; i++)
+                    {
+                        float angle = i * Mathf.PI * 2f / 24f;
+                        Vector2 point = target + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 5f;
+                        if (i == 0)
+                        {
+                            painter.MoveTo(point);
+                        }
+                        else
+                        {
+                            painter.LineTo(point);
+                        }
+                    }
                     painter.ClosePath();
                     painter.Fill();
                 }
 
-                painter.fillColor = _hasFix ? Accent : Muted;
+                painter.fillColor = _hasFix ? Color.white : Muted;
                 painter.BeginPath();
-                painter.MoveTo(center + new Vector2(5f, 0f));
-                painter.LineTo(center + new Vector2(-5f, 5f));
-                painter.LineTo(center + new Vector2(-5f, -5f));
+                Vector2 userPosition = _atDestination ? center + new Vector2(0f, radius * 0.12f) : center;
+                painter.MoveTo(userPosition + new Vector2(0f, -9f));
+                painter.LineTo(userPosition + new Vector2(7f, 7f));
+                painter.LineTo(userPosition + new Vector2(0f, 4f));
+                painter.LineTo(userPosition + new Vector2(-7f, 7f));
                 painter.ClosePath();
                 painter.Fill();
             }
