@@ -2,6 +2,7 @@
   <ui:VisualElement name="Root" class="root">
     <Style src="/Packages/com.unity.uitoolkitextensions/Runtime/Styles/UIToolkitExtensionsControlStyles.uss" />
     <Style src="GlassGuideTokens.uss" />
+    <Style src="GlassGuidePhone.uss" />
     <ui:VisualElement name="SafeArea" class="safe-area">
       <ui:VisualElement name="Screens" class="screens">
         <ui:VisualElement name="Connecting" class="screen active">

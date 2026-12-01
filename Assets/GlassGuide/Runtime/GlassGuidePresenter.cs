@@ -26,6 +26,7 @@ namespace GlassGuide
             new Dictionary<UiDeviceMode, IGlassGuideView>();
         private Transform _viewParent;
         private Camera _worldCamera;
+        private bool _phoneUsesGlassesLayout;
 
         private List<PoiResult> _landmarks = new List<PoiResult>();
         private Action<PoiResult> _selectLandmark;
@@ -76,6 +77,12 @@ namespace GlassGuide
                 return;
             }
 
+            bool useGlassesLayout = ShouldUseGlassesLayout();
+            if (_views.ContainsKey(UiDeviceMode.Phone) && _phoneUsesGlassesLayout != useGlassesLayout)
+            {
+                RemoveView(UiDeviceMode.Phone);
+            }
+
             EnsureView(UiDeviceMode.Phone);
             if (_deviceMode == Bootstrap.DeviceMode.Glasses)
             {
@@ -98,7 +105,11 @@ namespace GlassGuide
                 _viewParent,
                 mode,
                 _worldCamera,
-                glassesLayout: mode == UiDeviceMode.Phone && _deviceMode == Bootstrap.DeviceMode.Glasses);
+                glassesLayout: mode == UiDeviceMode.Phone && ShouldUseGlassesLayout());
+            if (mode == UiDeviceMode.Phone)
+            {
+                _phoneUsesGlassesLayout = ShouldUseGlassesLayout();
+            }
             view.CommandRaised += OnCommand;
             _views.Add(mode, view);
             view.Render(_state);
@@ -134,6 +145,13 @@ namespace GlassGuide
             return mode == Bootstrap.DeviceMode.Glasses ? UiDeviceMode.Glasses : UiDeviceMode.Phone;
         }
 
+        private bool ShouldUseGlassesLayout()
+        {
+            // A saved "Glasses" mode can outlive the editor preview. Never scale the
+            // 1920x1080 glasses interface down into a portrait phone simulator/display.
+            return _deviceMode == Bootstrap.DeviceMode.Glasses && Screen.width > Screen.height;
+        }
+
         public void SetMode(Bootstrap.DeviceMode mode)
         {
             bool changed = _deviceMode != mode;
@@ -156,6 +174,9 @@ namespace GlassGuide
 
         public void Tick()
         {
+            // Recreate only the interactive surface if the editor/device display
+            // changes between portrait phone and landscape glasses dimensions.
+            EnsureViews();
             if (_views.Count == 0 || Time.realtimeSinceStartup < _nextPoll)
             {
                 return;

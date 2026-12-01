@@ -6,7 +6,7 @@ using UnityEngine.UIElements;
 
 namespace GlassGuide.UI
 {
-    /// <summary>Phone/Editor view: one UXML tree, one USS theme, five screens.</summary>
+    /// <summary>Shared interaction tree with isolated phone and glasses USS profiles.</summary>
     public sealed class PhoneUiView : MonoBehaviour, IGlassGuideView
     {
         private const int StepCount = 8;
@@ -162,16 +162,26 @@ namespace GlassGuide.UI
                 _root.AddToClassList("glasses-layout");
             }
 
-            StyleSheet layoutStyle = Resources.Load<StyleSheet>(
-                _glassesLayout ? "GlassGuideGlasses" : "GlassGuidePhone");
-            if (layoutStyle != null)
+            if (_glassesLayout)
             {
-                _root.styleSheets.Add(layoutStyle);
-            }
-            else
-            {
-                Debug.LogError("[GlassGuide] UI layout stylesheet could not be loaded: " +
-                               (_glassesLayout ? "GlassGuideGlasses" : "GlassGuidePhone"));
+                // The UXML's phone stylesheet remains the authoritative phone profile.
+                // Remove it only from this glasses instance, then apply its independent
+                // 1920x1080 stylesheet. That keeps runtime phone sizing out of this path.
+                StyleSheet phoneStyle = Resources.Load<StyleSheet>("GlassGuidePhone");
+                if (phoneStyle != null)
+                {
+                    _root.styleSheets.Remove(phoneStyle);
+                }
+
+                StyleSheet glassesStyle = Resources.Load<StyleSheet>("GlassGuideGlasses");
+                if (glassesStyle != null)
+                {
+                    _root.styleSheets.Add(glassesStyle);
+                }
+                else
+                {
+                    Debug.LogError("[GlassGuide] Glasses layout stylesheet could not be loaded.");
+                }
             }
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
