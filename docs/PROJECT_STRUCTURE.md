@@ -133,6 +133,7 @@ Assets/GlassGuide/
 ### 4.4 Glasses HUD
 
 - **Основен HUD:** `UI/GlassesUiView.cs`. Създава WorldSpace canvas `1920x1080`, TMP текстове, генерирани спрайтове, дампена стрелка, миникарта, quality chip, fading info line и centered waiting spinner.
+- **Интерактивен интерфейс:** `UI/Resources/GlassGuidePhone.uxml` споделя имената на екраните и бутоните; `GlassGuidePhone.uss` задава портретния телефонен вид, а `GlassGuideGlasses.uss` независимо задава landscape вида за 1920x1080. И двата изпращат едни и същи `UiAction` команди.
 - **Факти за забележителност:** `Runtime/InfoPanel.cs` — отделна world-space карта, включва се само в GLASSES.
 - **Режим/камера/head-tracking:** `Runtime/Bootstrap.cs`.
 - **Стойности, които HUD показва:** винаги идват от `UiState`, не от GPS директно.

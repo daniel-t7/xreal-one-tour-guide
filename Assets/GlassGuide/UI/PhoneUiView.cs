@@ -10,8 +10,10 @@ namespace GlassGuide.UI
     public sealed class PhoneUiView : MonoBehaviour, IGlassGuideView
     {
         private const int StepCount = 8;
-        private const float ReferenceWidth = 390f;
-        private const float ReferenceHeight = 844f;
+        private const float PhoneReferenceWidth = 390f;
+        private const float PhoneReferenceHeight = 844f;
+        private const float GlassesReferenceWidth = 1920f;
+        private const float GlassesReferenceHeight = 1080f;
         private const float SafeMarginX = 20f;
         private const float SafeMarginY = 16f;
         private static readonly string[] IconClasses =
@@ -105,12 +107,19 @@ namespace GlassGuide.UI
         private Rect _lastSafeArea;
         private bool _safeAreaReady;
         private int _landmarkCount = -1;
+        private bool _glassesLayout;
+        private float _referenceWidth = PhoneReferenceWidth;
+        private float _referenceHeight = PhoneReferenceHeight;
 
-        public static PhoneUiView Create(Transform parent)
+        public static PhoneUiView Create(Transform parent, bool glassesLayout = false)
         {
             GameObject host = new GameObject("GlassGuide Phone UI", typeof(PhoneUiView));
             host.transform.SetParent(parent, false);
-            return host.GetComponent<PhoneUiView>();
+            PhoneUiView view = host.GetComponent<PhoneUiView>();
+            view._glassesLayout = glassesLayout;
+            view._referenceWidth = glassesLayout ? GlassesReferenceWidth : PhoneReferenceWidth;
+            view._referenceHeight = glassesLayout ? GlassesReferenceHeight : PhoneReferenceHeight;
+            return view;
         }
 
         public void Initialize(UiDeviceMode mode)
@@ -125,7 +134,7 @@ namespace GlassGuide.UI
             _panel = ScriptableObject.CreateInstance<PanelSettings>();
             _panel.name = "GlassGuide Runtime Panel";
             _panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            _panel.referenceResolution = new Vector2Int((int)ReferenceWidth, (int)ReferenceHeight);
+            _panel.referenceResolution = new Vector2Int((int)_referenceWidth, (int)_referenceHeight);
             _panel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
             _panel.match = 0.5f;
             _panel.sortingOrder = 20;
@@ -148,6 +157,22 @@ namespace GlassGuide.UI
             _root.style.height = Length.Percent(100f);
             _root.style.flexGrow = 1f;
             _root.style.alignSelf = Align.Stretch;
+            if (_glassesLayout)
+            {
+                _root.AddToClassList("glasses-layout");
+            }
+
+            StyleSheet layoutStyle = Resources.Load<StyleSheet>(
+                _glassesLayout ? "GlassGuideGlasses" : "GlassGuidePhone");
+            if (layoutStyle != null)
+            {
+                _root.styleSheets.Add(layoutStyle);
+            }
+            else
+            {
+                Debug.LogError("[GlassGuide] UI layout stylesheet could not be loaded: " +
+                               (_glassesLayout ? "GlassGuideGlasses" : "GlassGuidePhone"));
+            }
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (font == null)
@@ -819,8 +844,8 @@ namespace GlassGuide.UI
             _lastSafeArea = safe;
             _safeAreaReady = true;
 
-            float scaleX = Mathf.Max(1f, Screen.width) / ReferenceWidth;
-            float scaleY = Mathf.Max(1f, Screen.height) / ReferenceHeight;
+            float scaleX = Mathf.Max(1f, Screen.width) / _referenceWidth;
+            float scaleY = Mathf.Max(1f, Screen.height) / _referenceHeight;
             // Match PanelSettings' logarithmic width/height blend at match = 0.5.
             float scale = Mathf.Sqrt(scaleX * scaleY);
             _safeArea.style.paddingLeft = SafeMarginX + safe.x / scale;

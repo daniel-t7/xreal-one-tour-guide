@@ -94,7 +94,11 @@ namespace GlassGuide
                 return;
             }
 
-            IGlassGuideView view = UiViewFactory.Create(_viewParent, mode, _worldCamera);
+            IGlassGuideView view = UiViewFactory.Create(
+                _viewParent,
+                mode,
+                _worldCamera,
+                glassesLayout: mode == UiDeviceMode.Phone && _deviceMode == Bootstrap.DeviceMode.Glasses);
             view.CommandRaised += OnCommand;
             _views.Add(mode, view);
             view.Render(_state);
@@ -135,6 +139,10 @@ namespace GlassGuide
             bool changed = _deviceMode != mode;
             _deviceMode = mode;
             _state.Mode = ToUiMode(mode);
+            if (changed)
+            {
+                RemoveView(UiDeviceMode.Phone);
+            }
             if (changed && mode == Bootstrap.DeviceMode.Phone)
             {
                 RemoveView(UiDeviceMode.Glasses);

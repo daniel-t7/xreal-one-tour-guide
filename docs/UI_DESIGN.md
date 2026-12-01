@@ -69,7 +69,11 @@ No landmarks, no location fix, missing heading and startup failures all use the 
 
 ## Glasses mode
 
-`UiTheme.IsGlasses` changes type scale, spacing, border width and fill transparency. The hero and the four bottom actions move to the lower-left field of view, the minimap and compass card are hidden, and `InfoPanel` becomes a sparse world-space landmark card in front of and slightly to the side of the user. It has a bright outline, no filled background, large title, auto-sized body text and a short footer. Phone mode never shows the world-space panel; glasses mode never shows the phone arrival card.
+`UiTheme.IsGlasses` changes the world-space HUD. The hero and the four bottom actions move to the lower-left field of view, the minimap and compass card are hidden, and `InfoPanel` becomes a sparse world-space landmark card in front of and slightly to the side of the user. It has a bright outline, no filled background, large title, auto-sized body text and a short footer. The interactive UITK screens remain available in both device modes and keep the same actions; glasses mode uses its own landscape layout profile.
+
+### Phone and glasses interaction layouts
+
+`GlassGuidePhone.uxml` is shared so screen structure, button names and `UiAction` behavior stay in sync. `GlassGuidePhone.uss` controls the 390×844 portrait profile. In glasses mode the same view selects `GlassGuideGlasses.uss` and a 1920×1080 reference resolution, so landscape sizing can be tuned independently for the Unity Glasses Preview and XREAL display. The world-space `GlassesUiView` HUD remains a separate surface.
 
 ## Motion
 
