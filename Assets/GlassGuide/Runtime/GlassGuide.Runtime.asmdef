@@ -6,8 +6,7 @@
         "UnityEngine.UI",
         "Unity.TextMeshPro",
         "Unity.InputSystem",
-        "UnityEngine.SpatialTracking",
-        "Unity.XR.XREAL"
+        "UnityEngine.SpatialTracking"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -1,46 +1,33 @@
-# APK VERIFICATION — verified build
+# APK verification
 
-The previous contents of this file identified a repackaged stale APK as "new".
-That claim was withdrawn. The stale APK was deleted and no validity was claimed
-for direct Gradle output under `Library/Bee`.
+## Current build
 
-## Current verified APK
+- APK: `Builds/GlassGuide_v0-1-21_20261201_1419.apk`
+- Size: `159989986` bytes (about `152.6 MB`)
+- SHA256: `E886C5F2EF125F617ECFED4AB4853AAB4FE5C6602824382CD9B78D2CDC63D4E4`
+- Fingerprint: `v0.1.21 · 89598118 · 2026-12-01T14:19:05Z`
+- Android package: `com.glassguide.tour`, version code `21`, version name `0.1.21`
+- Unity build: `6000.6.11f1`, result `Success`
+- APK signature: `apksigner verify` passed using APK Signature Scheme v2
+- Only one `GlassGuide*.apk` remains in `Builds/`.
 
-- File: `Builds/GlassGuide_v0-1-10_20261129_1544.apk`
-- Size: `160247426` bytes (`152.8 MB`)
-- SHA256: `3390E32D23619A76B3734FDCA11F030BA87A17A946CC99E0CB6B31665753EB77`
-- Fingerprint: `v0.1.10 · 9D73F868 · 2026-11-29T15:44:31Z`
-- `Assets/GlassGuide/Runtime/BuildInfo.cs` contains the same fingerprint.
-- APK contains `assets/route.json` with `routeId = "none"` and `waypoints: []`.
-- This build contains the UI layout fixes: startup overlay releases the HUD after
-  the location stage, the bottom stack no longer overlaps the hero, the minimap
-  sits below the compass card, an arrival card exists on phones, and diagnostics
-  caches its report. Earlier APKs were superseded and deleted by the build script.
+## Startup repair included
 
-## Proof of origin
+The reported screen was Unity's default `SampleScene` skybox. The scene now has
+an explicit `Bootstrap` component, and the build script checks enabled scenes
+for it before building. Additionally, Android-only XREAL display-event
+subscription is deferred until after the camera, UI and presenters are
+initialized and protected against reflection/delegate errors. A mismatch in
+that optional SDK callback can no longer abort the core app startup before the
+UI is created.
 
-Command-line Unity build with the Editor closed:
+The build script removes older APKs only after a successful Unity build, so a
+failed build preserves the last known artifact.
 
-```
-Unity.exe -batchmode -quit -nographics -buildTarget Android \
-  -projectPath <project> \
-  -executeMethod GlassGuide.Editor.BuildScript.BuildAPKFromCommandLine \
-  -logFile <temp log>
-```
+## Not verified on device
 
-Real log: `C:\Users\danie\AppData\Local\Temp\opencode\glassguide-layout-fix-2.log`
-
-Evidence in that log:
-
-- `BuildPipeline starting` with the fingerprint above.
-- `Build Finished, Result: Success.`
-- `DisplayProgressNotification: Build Successful`.
-- `[BuildScript] VERIFIED Unity APK` naming this exact file.
-- Unity exit code `0`.
-
-## Scope of verification
-
-This proves the APK was produced by `BuildPipeline.BuildPlayer` from this
-workspace at the recorded fingerprint. It does **not** prove installation,
-location behavior, compass behavior, or XREAL glasses behavior on a device.
-Those remain untested.
+No Android device was available through ADB. ADB could not connect to its local
+server, so installation and startup on the physical phone are not confirmed.
+GPS, TTS, compass and XREAL hardware behavior are also unverified on-device.
+Unity displayed its Android warning that Active Input Handling is set to
+`Both`; the build proceeded without changing that project setting.

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.EventSystems;
 #if ENABLE_INPUT_SYSTEM
@@ -40,6 +41,8 @@ namespace GlassGuide
         private TrackedPoseDriver _poseDriver;
         private bool _xrealHardwareDetected;
         private bool _xrealDisplayOn;
+        private EventInfo _xrealDisplayEvent;
+        private Delegate _xrealDisplayHandler;
 
         private const double LandmarkRefreshDistanceMeters = 1500d;
         private double _lastPoiLatitude;
@@ -70,10 +73,6 @@ namespace GlassGuide
             Application.targetFrameRate = 60;
             QualitySettings.vSyncCount = 0;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
-
-#if UNITY_ANDROID && !UNITY_EDITOR
-            Unity.XR.XREAL.XREALCallbackHandler.OnXREALGlassesScreenStatus += OnXrealScreenStatus;
-#endif
 
             _settings = AppSettings.Load();
             CurrentMode = ResolveMode(_settings);
@@ -130,6 +129,12 @@ namespace GlassGuide
             _presenter.RedetectCallback = RequestLandmarkRedetection;
             _presenter.RetryStartupCallback = RetryStartup;
             _presenter.UseTestDataCallback = UseTestData;
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // This SDK hook is optional. Do it only after the core camera and UI are
+            // alive, and never let a reflection/delegate mismatch abort application startup.
+            TrySubscribeToXrealDisplayStatus();
+#endif
 
             _gps.StartService();
             BeginStartup();
@@ -334,16 +339,32 @@ namespace GlassGuide
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
             {
-                Unity.XR.XREAL.XREALDeviceCategory category =
-                    Unity.XR.XREAL.XREALPlugin.GetDeviceCategory();
-                Unity.XR.XREAL.XREALDeviceType device =
-                    Unity.XR.XREAL.XREALPlugin.GetDeviceType();
+                // Use reflection to avoid compile-time dependency on Unity.XR.XREAL assembly
+                Type pluginType = Type.GetType("Unity.XR.XREAL.XREALPlugin, Unity.XR.XREAL");
+                Type utilityType = Type.GetType("Unity.XR.XREAL.XREALUtility, Unity.XR.XREAL");
+                Type categoryType = Type.GetType("Unity.XR.XREAL.XREALDeviceCategory, Unity.XR.XREAL");
+                Type deviceType = Type.GetType("Unity.XR.XREAL.XREALDeviceType, Unity.XR.XREAL");
 
-                _xrealHardwareDetected =
-                    category != Unity.XR.XREAL.XREALDeviceCategory.XREAL_DEVICE_CATEGORY_INVALID &&
-                    device != Unity.XR.XREAL.XREALDeviceType.XREAL_DEVICE_TYPE_INVALID;
+                if (pluginType == null || utilityType == null || categoryType == null || deviceType == null)
+                {
+                    DiagnosticLog.Add("Mode", "XREAL assembly not available");
+                    return false;
+                }
 
-                bool loaderActive = Unity.XR.XREAL.XREALUtility.IsLoaderActive();
+                object category = pluginType.GetMethod("GetDeviceCategory")?.Invoke(null, null);
+                object device = pluginType.GetMethod("GetDeviceType")?.Invoke(null, null);
+
+                if (category == null || device == null)
+                {
+                    return false;
+                }
+
+                object invalidCategory = Enum.Parse(categoryType, "XREAL_DEVICE_CATEGORY_INVALID");
+                object invalidDevice = Enum.Parse(deviceType, "XREAL_DEVICE_TYPE_INVALID");
+
+                _xrealHardwareDetected = !category.Equals(invalidCategory) && !device.Equals(invalidDevice);
+
+                bool loaderActive = (bool)(utilityType.GetMethod("IsLoaderActive")?.Invoke(null, null) ?? false);
                 bool presenting = _xrealHardwareDetected && (loaderActive || _xrealDisplayOn);
 
                 DiagnosticLog.Add(
@@ -367,10 +388,57 @@ namespace GlassGuide
         }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
-        private void OnXrealScreenStatus(Unity.XR.XREAL.XREALDisplayState state)
+        private void TrySubscribeToXrealDisplayStatus()
         {
-            _xrealDisplayOn = state == Unity.XR.XREAL.XREALDisplayState.DISPLAY_ON;
-            DiagnosticLog.Add("Mode", "XREAL display state: " + state);
+            try
+            {
+                Type callbackHandlerType = Type.GetType("Unity.XR.XREAL.XREALCallbackHandler, Unity.XR.XREAL");
+                if (callbackHandlerType == null)
+                {
+                    DiagnosticLog.Add("Mode", "XREAL callback handler unavailable; continuing without display events.");
+                    return;
+                }
+
+                _xrealDisplayEvent = callbackHandlerType.GetEvent("OnXREALGlassesScreenStatus");
+                if (_xrealDisplayEvent == null)
+                {
+                    DiagnosticLog.Add("Mode", "XREAL display event unavailable; continuing without display events.");
+                    return;
+                }
+
+                _xrealDisplayHandler = Delegate.CreateDelegate(
+                    _xrealDisplayEvent.EventHandlerType,
+                    this,
+                    nameof(OnXrealScreenStatus));
+                _xrealDisplayEvent.AddEventHandler(null, _xrealDisplayHandler);
+                DiagnosticLog.Add("Mode", "Subscribed to XREAL display events.");
+            }
+            catch (Exception exception)
+            {
+                _xrealDisplayEvent = null;
+                _xrealDisplayHandler = null;
+                DiagnosticLog.Add("Mode", "XREAL display events unavailable: " + exception.Message);
+            }
+        }
+#endif
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private void OnXrealScreenStatus(object state)
+        {
+            try
+            {
+                Type displayStateType = Type.GetType("Unity.XR.XREAL.XREALDisplayState, Unity.XR.XREAL");
+                if (displayStateType != null)
+                {
+                    object displayOn = Enum.Parse(displayStateType, "DISPLAY_ON");
+                    _xrealDisplayOn = state.Equals(displayOn);
+                    DiagnosticLog.Add("Mode", "XREAL display state: " + state);
+                }
+            }
+            catch
+            {
+                // ignore reflection errors
+            }
 
             if (_presenter != null && _settings != null && _settings.mode == "Auto")
             {
@@ -841,7 +909,17 @@ namespace GlassGuide
             }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
-            Unity.XR.XREAL.XREALCallbackHandler.OnXREALGlassesScreenStatus -= OnXrealScreenStatus;
+            if (_xrealDisplayEvent != null && _xrealDisplayHandler != null)
+            {
+                try
+                {
+                    _xrealDisplayEvent.RemoveEventHandler(null, _xrealDisplayHandler);
+                }
+                catch (Exception exception)
+                {
+                    DiagnosticLog.Add("Mode", "Could not remove XREAL display event handler: " + exception.Message);
+                }
+            }
 #endif
         }
     }

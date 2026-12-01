@@ -8,7 +8,9 @@ using UnityEditor;
 using UnityEditor.Android;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace GlassGuide.Editor
 {
@@ -30,7 +32,7 @@ namespace GlassGuide.Editor
                 return;
             }
 
-            DeleteOldApks(projectRoot);
+            EnsurePackageBuildMetadata();
 
             string[] scenes = EditorBuildSettings.scenes
                 .Where(scene => scene != null && scene.enabled)
@@ -42,6 +44,8 @@ namespace GlassGuide.Editor
                 Debug.LogError("[BuildScript] No enabled scenes in EditorBuildSettings. Nothing was built.");
                 return;
             }
+
+            EnsureBootstrapInEnabledScenes(scenes);
 
             string previousBundleVersion = PlayerSettings.bundleVersion;
             int previousVersionCode = PlayerSettings.Android.bundleVersionCode;
@@ -110,6 +114,7 @@ namespace GlassGuide.Editor
             }
 
             FileInfo info = new FileInfo(outputPath);
+            DeleteOldApks(projectRoot, outputPath);
             Debug.Log("[BuildScript] VERIFIED Unity APK: " + outputPath +
                       " (" + (info.Length / 1048576f).ToString("0.0", CultureInfo.InvariantCulture) + " MB)");
             Debug.Log("[BuildScript] Install this file only: " + fingerprint);
@@ -139,6 +144,55 @@ namespace GlassGuide.Editor
             DiagnosticLogClearIfAvailable();
         }
 
+        /// <summary>
+        /// com.unity.uitoolkitextensions v1.0.0 ships an Editor asmdef without
+        /// "includePlatforms": ["Editor"], so its UnityEditor-dependent scripts
+        /// are pulled into the player build and fail to compile. Patch the
+        /// resolved package copy before BuildPipeline compiles scripts.
+        /// </summary>
+        private static void EnsurePackageBuildMetadata()
+        {
+            const string packageAssetPath = "Packages/com.unity.uitoolkitextensions";
+            const string asmdefAssetPath =
+                packageAssetPath + "/Editor/UnityUIToolkitExtensions.Editor.asmdef";
+
+            UnityEditor.PackageManager.PackageInfo info =
+                UnityEditor.PackageManager.PackageInfo.FindForAssetPath(packageAssetPath);
+            if (info == null)
+            {
+                return;
+            }
+
+            string asmdefPath = Path.Combine(info.resolvedPath,
+                "Editor", "UnityUIToolkitExtensions.Editor.asmdef");
+            if (!File.Exists(asmdefPath))
+            {
+                return;
+            }
+
+            string json = File.ReadAllText(asmdefPath);
+            if (json.Contains("\"includePlatforms\": [\"Editor\"]") ||
+                json.Contains("\"includePlatforms\":[\"Editor\"]"))
+            {
+                return;
+            }
+
+            string patched = json
+                .Replace("\"includePlatforms\": []", "\"includePlatforms\": [\"Editor\"]")
+                .Replace("\"includePlatforms\":[],", "\"includePlatforms\":[\"Editor\"],");
+
+            if (patched == json)
+            {
+                Debug.LogWarning("[BuildScript] Could not patch " + asmdefAssetPath +
+                                 "; the Editor asmdef format is unknown.");
+                return;
+            }
+
+            File.WriteAllText(asmdefPath, patched, new UTF8Encoding(false));
+            AssetDatabase.ImportAsset(asmdefAssetPath, ImportAssetOptions.ForceSynchronousImport);
+            Debug.Log("[BuildScript] Patched " + asmdefAssetPath + " to compile Editor-only.");
+        }
+
         private static void DiagnosticLogClearIfAvailable()
         {
             // Runtime log is in-memory only; nothing to clear across a build.
@@ -156,7 +210,7 @@ namespace GlassGuide.Editor
             property.SetValue(null, value, null);
         }
 
-        private static void DeleteOldApks(string projectRoot)
+        private static void DeleteOldApks(string projectRoot, string keepApkPath)
         {
             string buildsPath = Path.Combine(projectRoot, "Builds");
             if (!Directory.Exists(buildsPath))
@@ -168,6 +222,12 @@ namespace GlassGuide.Editor
             string[] oldApks = Directory.GetFiles(buildsPath, "GlassGuide*.apk", SearchOption.TopDirectoryOnly);
             foreach (string apk in oldApks)
             {
+                if (string.Equals(Path.GetFullPath(apk), Path.GetFullPath(keepApkPath),
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 try
                 {
                     File.Delete(apk);
@@ -176,6 +236,40 @@ namespace GlassGuide.Editor
                 catch (Exception exception)
                 {
                     Debug.LogWarning("[BuildScript] Could not delete " + apk + ": " + exception.Message);
+                }
+            }
+        }
+
+        private static void EnsureBootstrapInEnabledScenes(string[] scenePaths)
+        {
+            foreach (string scenePath in scenePaths)
+            {
+                Scene scene = SceneManager.GetSceneByPath(scenePath);
+                bool openedForBuild = !scene.IsValid() || !scene.isLoaded;
+                if (openedForBuild)
+                {
+                    scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+                }
+
+                bool hasBootstrap = scene.GetRootGameObjects()
+                    .Any(root => root.GetComponent<Bootstrap>() != null);
+                if (!hasBootstrap)
+                {
+                    GameObject bootstrapRoot = new GameObject("GlassGuide Bootstrap");
+                    SceneManager.MoveGameObjectToScene(bootstrapRoot, scene);
+                    bootstrapRoot.AddComponent<Bootstrap>();
+                    EditorSceneManager.MarkSceneDirty(scene);
+                    if (!EditorSceneManager.SaveScene(scene))
+                    {
+                        throw new BuildFailedException(
+                            "Could not save GlassGuide bootstrap into build scene: " + scenePath);
+                    }
+                    Debug.Log("[BuildScript] Added missing GlassGuide Bootstrap to " + scenePath);
+                }
+
+                if (openedForBuild)
+                {
+                    EditorSceneManager.CloseScene(scene, true);
                 }
             }
         }
